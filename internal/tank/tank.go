@@ -17,8 +17,8 @@ import (
 	"github.com/HighSkai/bitquarium/internal/palette"
 )
 
-// Pane is a screen's canvas size and its left edge in the world.
-type Pane struct{ W, H, X int }
+// Pane is a screen's canvas size, its left edge in the world, and the world's width.
+type Pane struct{ W, H, X, World int }
 
 type Item struct {
 	Img          *image.RGBA
@@ -27,6 +27,7 @@ type Item struct {
 	Kind         string
 	RootX, RootY int     // where it is planted, in pane pixels
 	Sway         float64 // how far its tip sways, in pixels
+	OnSand       bool    // planted in the sand rather than on rock or wood
 	Clipped      bool    // its generator drew past its canvas (an art bug)
 }
 
@@ -66,7 +67,11 @@ func Build(seed uint64, reef bool, p Pane, density float64) *Tank {
 	}
 	t := &Tank{Pane: p, Reef: reef, Water: water(p.W, p.H, wr), seed: seed}
 	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H) * 0.85}
-	b.freshwater(density)
+	if reef {
+		b.reef(density)
+	} else {
+		b.freshwater(density)
+	}
 	slices.SortStableFunc(t.Items, func(a, b Item) int { return cmpF(a.Z, b.Z) })
 	return t
 }
@@ -88,7 +93,19 @@ type anchor struct {
 // plant puts s with its root in column x at depth z, nudged sideways to stay on screen.
 func (b *builder) plant(kind string, s art.Sprite, x int, z float64) Item {
 	x = min(max(x, s.RootX), b.W-(s.C.W-s.RootX))
-	return b.place(kind, s, x, b.Ground(x, z), z)
+	n := len(b.Items)
+	it := b.place(kind, s, x, b.Ground(x, z), z)
+	if len(b.Items) > n {
+		b.Items[n].OnSand = true
+		it.OnSand = true
+	}
+	return it
+}
+
+// AnemoneX is where the clownfishes' anemone sits in a reef world worldW pixels
+// wide. The tank and the fish both need it, so it comes from the seed alone.
+func AnemoneX(seed uint64, worldW int) int {
+	return int(float64(worldW) * (0.2 + 0.3*(hash(seed, 77)+1)))
 }
 
 func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
@@ -211,6 +228,108 @@ func (b *builder) freshwater(density float64) {
 	for range 2 + r.IntN(3) {
 		k := between(r, 4, 8)
 		b.plant("pebble", art.Rock(r, k, k*0.7, palette.ID([]string{"seiryu", "stone", "slate"}[r.IntN(3)])), r.IntN(W), between(r, 0.7, 0.95))
+	}
+}
+
+func (b *builder) reef(density float64) {
+	r, W := b.r, b.W
+	sub := art.Substrate(r, W, b.SandTop, palette.ID("aragonite"), []uint8{palette.ID("pumice"), palette.ID("crackle white"), palette.ID("stone"), palette.ID("coralline")})
+	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, 0), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
+
+	// Rockwork: a pile at the focal third, sometimes a smaller one at the other.
+	focal := W / 3
+	if r.IntN(2) == 0 {
+		focal = W * 2 / 3
+	}
+	piles := []int{focal}
+	if r.IntN(2) == 0 {
+		piles = append(piles, W-focal)
+	}
+	for pi, px := range piles {
+		scale := []float64{1, 0.6}[pi]
+		bw := b.waterH * between(r, 0.26, 0.36) * scale
+		n := 2 + r.IntN(3)
+		x := float64(px) - float64(n-1)*bw*0.4
+		arch := r.IntN(2) == 0
+		var bases []Item
+		for i := range n {
+			if arch && i == n/2 {
+				x += bw * 0.6 // a gap for the arch to span
+			}
+			bases = append(bases, b.plant("rock", art.LiveRock(r, bw*between(r, 0.8, 1.2), bw*between(r, 0.7, 1.05)), int(x), between(r, 0.4, 0.55)))
+			x += bw * 0.8
+		}
+		if arch {
+			left, right := bases[n/2-1], bases[n/2]
+			span := float64(right.RootX-left.RootX) * 0.9
+			b.place("rock", art.LiveRock(r, span, bw*0.4), (left.RootX+right.RootX)/2, max(left.Y, right.Y)+int(bw*0.25), 0.56)
+		}
+		// smaller rocks stacked on the highest ledges
+		for range 2 + r.IntN(3) {
+			if len(b.attach) == 0 {
+				break
+			}
+			a := b.attach[r.IntN(len(b.attach))]
+			k := bw * between(r, 0.45, 0.7)
+			b.place("rock", art.LiveRock(r, k, k*0.75), a.x, a.y+2, a.z+0.02)
+		}
+	}
+
+	// Corals on the rock.
+	r.Shuffle(len(b.attach), func(i, j int) { b.attach[i], b.attach[j] = b.attach[j], b.attach[i] })
+	for _, a := range b.attach[:min(len(b.attach), 4+int(6*density))] {
+		switch k := r.IntN(20); {
+		case k < 5:
+			b.place("staghorn", art.Staghorn(r, b.waterH*between(r, 0.16, 0.28)), a.x, a.y, a.z)
+		case k < 8:
+			b.place("brain", art.Brain(r, b.waterH*between(r, 0.08, 0.13)), a.x, a.y, a.z)
+		case k < 11:
+			b.place("mushrooms", art.Mushrooms(r, b.waterH*between(r, 0.08, 0.13)), a.x, a.y, a.z)
+		case k < 15:
+			b.place("zoanthids", art.Zoanthids(r, b.waterH*between(r, 0.07, 0.12)), a.x, a.y, a.z)
+		case k < 18:
+			b.place("toadstool", art.Toadstool(r, b.waterH*between(r, 0.12, 0.2)), a.x, a.y, a.z)
+		default:
+			b.place("seafan", art.SeaFan(r, b.waterH*between(r, 0.18, 0.3)), a.x, a.y, a.z)
+		}
+	}
+
+	// Back: sea fans, caulerpa and staghorn along the back glass, with gaps.
+	n := max(2, int(float64(W)/32*density))
+	for i := range n {
+		if r.IntN(4) == 0 {
+			continue
+		}
+		x := int((float64(i) + 0.5 + between(r, -0.4, 0.4)) / float64(n) * float64(W))
+		z := between(r, 0, 0.15)
+		switch r.IntN(3) {
+		case 0:
+			b.plant("seafan", art.SeaFan(r, b.waterH*between(r, 0.35, 0.6)), x, z)
+		case 1:
+			b.plant("caulerpa", art.Caulerpa(r, b.waterH*between(r, 0.15, 0.3)), x, z)
+		default:
+			b.plant("staghorn", art.Staghorn(r, b.waterH*between(r, 0.25, 0.4)), x, z)
+		}
+	}
+
+	// The anemone, if it falls on this screen.
+	if ax := AnemoneX(b.seed, b.World) - b.X; ax >= 8 && ax < W-8 {
+		b.plant("anemone", art.Anemone(r, b.waterH*between(r, 0.12, 0.16)), ax, 0.65)
+	}
+
+	// Front: rubble topped with zoanthids or mushrooms, and the odd brain coral on the sand.
+	for range 1 + int(2*density) {
+		k := between(r, 5, 9)
+		z := between(r, 0.75, 0.95)
+		it := b.plant("pebble", art.LiveRock(r, k, k*0.6), r.IntN(W), z)
+		if r.IntN(2) == 0 {
+			b.place("zoanthids", art.Zoanthids(r, k*1.2), it.RootX, it.Y+2, z+0.01)
+		} else {
+			b.place("mushrooms", art.Mushrooms(r, k*1.2), it.RootX, it.Y+2, z+0.01)
+		}
+	}
+	if r.IntN(2) == 0 {
+		b.plant("brain", art.Brain(r, b.waterH*between(r, 0.07, 0.1)), r.IntN(W), between(r, 0.8, 0.95))
 	}
 }
 

@@ -116,6 +116,11 @@ var mats = []Material{
 	{"seiryu", Shifted("#6E7781")},
 	{"driftwood", Shifted("#7A5638")},
 
+	// reef
+	{"aragonite", Shifted("#E2D9C2")},
+	{"live rock", Shifted("#8C7468")},
+	{"coralline", Shifted("#A05AA8")},
+
 	// fish
 	{"silver", R("#FFFFFF", "#E4ECF2", "#B9C6D2", "#8796A6", "#5A6878", "#323C48")},
 	{"neon blue", Shifted("#2FB5F0")},

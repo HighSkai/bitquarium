@@ -13,14 +13,14 @@ import (
 	"github.com/HighSkai/bitquarium/internal/palette"
 )
 
-var paneSizes = []Pane{{W: 480, H: 270}, {W: 412, H: 258, X: 480}, {W: 512, H: 288, X: 892}, {W: 456, H: 256}}
+var paneSizes = []Pane{{W: 480, H: 270, World: 1404}, {W: 412, H: 258, X: 480, World: 1404}, {W: 512, H: 288, X: 892, World: 1404}, {W: 456, H: 256, World: 456}}
 
 // The art lint: every random tank must be drawable without anything floating,
 // clipped or off screen.
 func TestArtLint(t *testing.T) {
 	for seed := range uint64(150) {
 		for _, p := range paneSizes {
-			tk := Build(seed, false, p, []float64{0.5, 1, 1.6}[seed%3])
+			tk := Build(seed, seed%2 == 1, p, []float64{0.5, 1, 1.6}[seed%3])
 			for _, it := range tk.Items {
 				name := func() string { return it.Kind }
 				if it.Clipped {
@@ -29,10 +29,7 @@ func TestArtLint(t *testing.T) {
 				if it.X < 0 || it.X+it.Img.Rect.Dx() > p.W || it.Y+it.Img.Rect.Dy() > p.H {
 					t.Errorf("seed %d %dx%d: %s at %d,%d size %v is off screen", seed, p.W, p.H, name(), it.X, it.Y, it.Img.Rect.Size())
 				}
-				switch it.Kind {
-				case "fern", "anubias", "moss": // tied to hardscape, checked by construction
-				case "sand":
-				default:
+				if it.OnSand {
 					if top := p.H - tk.SandTop(it.RootX); it.RootY < top || it.RootY >= p.H {
 						t.Errorf("seed %d %dx%d: %s planted at row %d, outside the sand (%d..%d)", seed, p.W, p.H, name(), it.RootY, top, p.H)
 					}
@@ -79,7 +76,8 @@ func TestSheet(t *testing.T) {
 	const cols, rows, w, h, gap = 3, 4, 480, 270, 4
 	sheet := image.NewRGBA(image.Rect(0, 0, cols*(w+gap), rows*(h+gap)))
 	for i := range cols * rows {
-		tk := Build(uint64(100+i*2), false, Pane{W: w, H: h}, 1)
+		reef := os.Getenv("BITQUARIUM_REEF") != ""
+		tk := Build(uint64(100+i*2), reef, Pane{W: w, H: h, World: w}, 1)
 		at := image.Pt(i%cols*(w+gap), i/cols*(h+gap))
 		draw.Draw(sheet, image.Rectangle{at, at.Add(image.Pt(w, h))}, tk.Render(), image.Point{}, draw.Src)
 	}
@@ -95,7 +93,7 @@ func TestCloseUp(t *testing.T) {
 		t.Skip("set BITQUARIUM_CLOSEUP to write the close-up")
 	}
 	seed, _ := strconv.ParseUint(os.Getenv("BITQUARIUM_SEED"), 10, 64)
-	img := Build(seed, os.Getenv("BITQUARIUM_REEF") != "", Pane{W: 480, H: 270}, 1).Render()
+	img := Build(seed, os.Getenv("BITQUARIUM_REEF") != "", Pane{W: 480, H: 270, World: 480}, 1).Render()
 	big := image.NewRGBA(image.Rect(0, 0, 480*3, 270*3))
 	for y := range big.Rect.Dy() {
 		for x := range big.Rect.Dx() {

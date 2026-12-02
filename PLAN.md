@@ -279,7 +279,7 @@ Each milestone ends with something you can run.
 | ✅ 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
 | ✅ 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
 | ✅ 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
-| 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
+| ✅ 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
 | 6 | **Ship it.** Generated `.ico`, `go-winres` manifest and version info, a GitHub Actions release on each `v*` tag, **Check for updates**. | Tagging `v0.1.0` produces a release, and an older build updates itself from the tray. |
 | 7 | **Extras, only if you want them.** Caustics, day/night colors that follow the clock, shareable tank codes (like bitsai's share codes). | — |
 

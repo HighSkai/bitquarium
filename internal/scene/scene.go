@@ -143,7 +143,7 @@ func (g *game) place() {
 	g.mine, g.monitors = mine, all
 	var worldW int
 	g.pane, worldW = layout(all, mine)
-	g.tank = tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x}, g.s.PlantDensity())
+	g.tank = tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x, World: worldW}, g.s.PlantDensity())
 	uploaded := map[*image.RGBA]*ebiten.Image{} // still layers repeat one image
 	for i, frames := range g.tank.LayerFrames() {
 		g.layers[i] = g.layers[i][:0]
@@ -156,7 +156,7 @@ func (g *game) place() {
 	}
 	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
 
-	g.world = sim.New(g.o.Seed, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor())
+	g.world = sim.New(g.o.Seed, g.reef, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor(), float64(tank.AnemoneX(g.o.Seed, worldW)))
 	g.caughtUp = false
 	fog := g.tank.Fog()
 	g.fish = g.fish[:0]

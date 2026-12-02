@@ -34,6 +34,7 @@ type Fish struct {
 	tx, td  float64 // where it is heading
 	wait    int     // ticks until it picks somewhere new
 	ox, od  float64 // its spot in the school, behind and beside the leader
+	hx      float64 // home, for fish that stay near one place
 	r       *rand.Rand
 }
 
@@ -57,27 +58,30 @@ func PerScreen(setting string) int {
 }
 
 // New stocks a tank w pixels wide spread over screens monitors, the way a
-// fishkeeper would: one main school, a centerpiece, and bottom and top dwellers
-// when there is room.
-func New(seed uint64, w float64, screens, perScreen int, speed float64) *World {
+// fishkeeper would: a centerpiece, a main school, and bottom, top and rock
+// dwellers when there is room. On a reef, the clownfish live at anemone (world x).
+func New(seed uint64, reef bool, w float64, screens, perScreen int, speed, anemone float64) *World {
 	r := rand.New(rand.NewPCG(seed, 0xF15F))
 	world := &World{W: w, Speed: speed}
 	budget := perScreen * screens
 	byName := map[string]*art.Species{}
-	for _, s := range art.Freshwater {
+	for _, s := range append(art.Freshwater, art.Reef...) {
 		byName[s.Name] = s
 	}
 	pickOf := func(names ...string) *art.Species { return byName[names[r.IntN(len(names))]] }
 
-	add := func(s *art.Species, n, layer int) {
+	// add puts n fish of s in layer, starting at x (or anywhere, if x < 0)
+	add := func(s *art.Species, n, layer int, x float64) {
 		if n <= 0 {
 			return
 		}
 		g := Group{Genome: art.NewGenome(r, s), Layer: layer, First: len(world.Fish), Size: n}
-		x := margin + r.Float64()*(w-2*margin)
+		if x < 0 {
+			x = margin + r.Float64()*(w-2*margin)
+		}
 		d := s.Zone[0] + r.Float64()*(s.Zone[1]-s.Zone[0])
 		for i := range n {
-			f := Fish{X: x, D: d, Facing: 1, r: rand.New(rand.NewPCG(seed, uint64(len(world.Fish))))}
+			f := Fish{X: x, D: d, Facing: 1, hx: x, r: rand.New(rand.NewPCG(seed, uint64(len(world.Fish))))}
 			if r.IntN(2) == 0 {
 				f.Facing = -1
 			}
@@ -95,26 +99,48 @@ func New(seed uint64, w float64, screens, perScreen int, speed float64) *World {
 		return min(s.Group[0]+r.IntN(s.Group[1]-s.Group[0]+1)*screens, s.Group[1]*screens)
 	}
 
+	if reef {
+		add(byName["clownfish"], 2, 1, anemone) // a pair, always, at home in the anemone
+		star := pickOf("blue tang", "yellow tang")
+		add(star, 1, 1+r.IntN(2), -1)
+		if budget >= 5 {
+			s := byName["royal gramma"]
+			add(s, min(size(s), 2), 1, -1)
+		}
+		if budget >= 6 {
+			s := byName["firefish"]
+			add(s, min(size(s), 2), 2, -1)
+		}
+		if budget >= 8 && r.IntN(2) == 0 {
+			add(byName["mandarin"], 1, 2, -1)
+		}
+		for budget > 0 {
+			s := byName["green chromis"]
+			add(s, max(min(budget, s.Group[1]*screens), min(budget, 3)), []int{0, 1, 1}[r.IntN(3)], -1)
+		}
+		return world
+	}
+
 	// the centerpiece first, so even "few" has a star
 	star := pickOf("angelfish", "dwarf gourami", "betta")
-	add(star, min(size(star), max(1, budget/3)), 1+r.IntN(2))
+	add(star, min(size(star), max(1, budget/3)), 1+r.IntN(2), -1)
 	if budget >= 6 && r.IntN(10) < 7 {
 		s := byName["corydoras"]
-		add(s, min(size(s), budget/3), 2)
+		add(s, min(size(s), budget/3), 2, -1)
 	}
 	if budget >= 8 && r.IntN(10) < 4 {
 		s := byName["hatchetfish"]
-		add(s, min(size(s), budget/3), r.IntN(3))
+		add(s, min(size(s), budget/3), r.IntN(3), -1)
 	}
 	if budget >= 5 && r.IntN(10) < 4 {
 		s := byName["otocinclus"]
-		add(s, min(size(s), 2), 2)
+		add(s, min(size(s), 2), 2, -1)
 	}
 	// the main school takes what's left
 	for budget > 0 {
 		s := pickOf("neon tetra", "cardinal tetra", "harlequin rasbora", "guppy")
 		n := max(min(budget, s.Group[1]*screens), min(budget, 3))
-		add(s, n, []int{0, 1, 1, 1, 2}[r.IntN(5)])
+		add(s, n, []int{0, 1, 1, 1, 2}[r.IntN(5)], -1)
 	}
 	return world
 }
@@ -183,6 +209,9 @@ func (f *Fish) choose(s *art.Species, w float64) {
 	secs := func(lo, hi float64) int { return int((lo + r.Float64()*(hi-lo)) * TPS) }
 	in := func(lo, hi float64) float64 { return lo + r.Float64()*(hi-lo) }
 	switch {
+	case s.Home > 0: // potter about near home
+		f.tx = clamp(f.hx+in(-s.Home, s.Home), margin, w-margin)
+		f.td, f.wait = in(s.Zone[0], s.Zone[1]), secs(1, 4)
 	case s.Bottom:
 		f.tx, f.td, f.wait = clamp(f.X+in(-70, 70), margin, w-margin), 1, secs(1, 3)
 		if r.IntN(25) == 0 {

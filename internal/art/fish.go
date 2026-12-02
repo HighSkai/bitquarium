@@ -13,27 +13,29 @@ import (
 type Species struct {
 	Name string
 
-	Len     [2]float64 // body length range, px (tail not included)
-	Height  float64    // body depth as a share of length
-	Top     float64    // share of the depth above the midline (a flat back is low)
-	Peak    float64    // where the body is deepest: 0 nose … 1 tail
-	Ped     float64    // tail-stalk thickness as a share of the deepest point
-	Body    []string
-	Accent  []string
-	Accent2 []string
-	Fins    []string // nil: fins match the body
-	Pattern string   // neon, cardinal, bars, spots, wedge, twotone, stripe, diagonal
-	Tail    string   // fork, fan, lyre, veil
-	TailLen float64  // as a share of body length
-	Dorsal  string   // small, tall, sail, long, low
-	Anal    string   // small, sail, long
-	Pelvic  string   // threads, feelers
+	Len      [2]float64 // body length range, px (tail not included)
+	Height   float64    // body depth as a share of length
+	Top      float64    // share of the depth above the midline (a flat back is low)
+	Peak     float64    // where the body is deepest: 0 nose … 1 tail
+	Ped      float64    // tail-stalk thickness as a share of the deepest point
+	Body     []string
+	Accent   []string
+	Accent2  []string
+	Fins     []string // nil: fins match the body
+	TailFins []string // nil: the tail matches the fins
+	Pattern  string   // neon, cardinal, bars, spots, wedge, twotone, stripe, diagonal
+	Tail     string   // fork, fan, lyre, veil
+	TailLen  float64  // as a share of body length
+	Dorsal   string   // small, tall, sail, long, low
+	Anal     string   // small, sail, long
+	Pelvic   string   // threads, feelers
 
 	Zone   [2]float64 // depth band it swims in: 0 surface … 1 sand
 	Speed  float64    // cruising speed, px/s
 	Group  [2]int     // how many swim together
 	Bottom bool       // forages on the sand
 	Glass  bool       // grazes the front glass
+	Home   float64    // stays within this many pixels of home (0: roams)
 }
 
 // Freshwater is the freshwater cast, from the fish table in PLAN.md.
@@ -80,11 +82,43 @@ var Freshwater = []*Species{
 		Zone: [2]float64{0.15, 0.9}, Speed: 3, Group: [2]int{1, 3}, Glass: true},
 }
 
+// Reef is the reef cast, from the fish table in PLAN.md.
+var Reef = []*Species{
+	{Name: "clownfish", Len: [2]float64{12, 14}, Height: 0.48, Top: 0.5, Peak: 0.38, Ped: 0.35,
+		Body: []string{"orange"}, Accent: []string{"porcelain"}, Accent2: []string{"matte black"}, Pattern: "clown",
+		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.6, 0.92}, Speed: 8, Group: [2]int{2, 2}, Home: 18},
+	{Name: "blue tang", Len: [2]float64{18, 22}, Height: 0.6, Top: 0.5, Peak: 0.45, Ped: 0.2,
+		Body: []string{"cobalt"}, Accent: []string{"matte black"}, TailFins: []string{"yellow"}, Pattern: "palette",
+		Tail: "fork", TailLen: 0.35, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.15, 0.6}, Speed: 18, Group: [2]int{1, 1}},
+	{Name: "yellow tang", Len: [2]float64{15, 18}, Height: 0.85, Top: 0.5, Peak: 0.45, Ped: 0.18,
+		Body: []string{"yellow"}, Pattern: "",
+		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.3, 0.75}, Speed: 12, Group: [2]int{1, 1}},
+	{Name: "royal gramma", Len: [2]float64{9, 11}, Height: 0.33, Top: 0.5, Peak: 0.35, Ped: 0.35,
+		Body: []string{"purple"}, Accent: []string{"yellow"}, Pattern: "twotone",
+		Tail: "fork", TailLen: 0.35, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.5, 0.85}, Speed: 7, Group: [2]int{1, 2}, Home: 30},
+	{Name: "green chromis", Len: [2]float64{8, 10}, Height: 0.4, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"blue-green"}, Pattern: "",
+		Tail: "fork", TailLen: 0.4, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.2, 0.6}, Speed: 15, Group: [2]int{5, 9}},
+	{Name: "firefish", Len: [2]float64{11, 13}, Height: 0.22, Top: 0.5, Peak: 0.35, Ped: 0.4,
+		Body: []string{"porcelain"}, Accent: []string{"persimmon", "red"}, Pattern: "twotone",
+		Tail: "fan", TailLen: 0.4, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.75, 0.92}, Speed: 6, Group: [2]int{1, 2}, Home: 14},
+	{Name: "mandarin", Len: [2]float64{8, 10}, Height: 0.38, Top: 0.55, Peak: 0.35, Ped: 0.35,
+		Body: []string{"cobalt"}, Accent: []string{"orange"}, Pattern: "diagonal",
+		Tail: "fan", TailLen: 0.35, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.95, 1}, Speed: 5, Group: [2]int{1, 1}, Bottom: true},
+}
+
 // Genome is one look within a species: a size and a set of colors.
 type Genome struct {
 	*Species
-	L, H                       float64
-	Body, Accent, Accent2, Fin uint8
+	L, H                                  float64
+	Body, Accent, Accent2, Fin, TailColor uint8
 }
 
 func NewGenome(r *rand.Rand, s *Species) Genome {
@@ -100,6 +134,10 @@ func NewGenome(r *rand.Rand, s *Species) Genome {
 	}
 	if s.Accent2 != nil {
 		g.Accent2 = pick(r, s.Accent2...)
+	}
+	g.TailColor = g.Fin
+	if s.TailFins != nil {
+		g.TailColor = pick(r, s.TailFins...)
 	}
 	if s.Pattern == "spots" && s.Fins != nil {
 		g.Accent = g.Fin // guppies wear their tail color as spots
@@ -172,7 +210,7 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 
 	// Fins are filled shapes with rays drawn across them; they end up
 	// see-through (finAlpha) so the water shows behind them.
-	finShape := func(base, tips [][2]float64) {
+	finShape := func(base, tips [][2]float64, fin uint8) {
 		poly := make([][2]float64, 0, 2*len(base))
 		for _, p := range base {
 			poly = append(poly, [2]float64{X(p[0]), oy + p[1]})
@@ -228,7 +266,7 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 		tb = append(tb, [2]float64{0.8, u * ped / 2})
 		tt = append(tt, [2]float64{-math.Cos(a) * l, math.Sin(a) * l})
 	}
-	finShape(tb, tt)
+	finShape(tb, tt, g.TailColor)
 
 	// dorsal and anal fins rise from the back or belly and sweep toward the tail
 	finRays := func(kind string, side float64) {
@@ -262,7 +300,7 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 			base = append(base, [2]float64{x, edge})
 			tips = append(tips, [2]float64{x - back*g.L*squash*(0.3+0.7*u), edge + side*h*H*(g0+(g1-g0)*u)})
 		}
-		finShape(base, tips)
+		finShape(base, tips, fin)
 	}
 	finRays(g.Dorsal, -1)
 	finRays(g.Anal, 1)
@@ -375,6 +413,19 @@ func (g Genome) pattern(t, v, x, y float64, slot uint8) (uint8, uint8) {
 		}
 	case "wedge":
 		if t > 0.42 && t < 0.88 && math.Abs(v-0.05) < (0.88-t)/0.46*0.75 {
+			return g.Accent, palette.Base
+		}
+	case "clown": // three white bars edged in black
+		for _, c := range []float64{0.17, 0.5, 0.86} {
+			switch d := math.Abs(t - c); {
+			case d < 0.045:
+				return g.Accent, palette.Highlight
+			case d < 0.07:
+				return g.Accent2, palette.Base
+			}
+		}
+	case "palette": // the blue tang's black loop along the upper body
+		if v < -0.1 && v > -0.75 && t > 0.15 && t < 0.85 && !(v > -0.5 && t > 0.35 && t < 0.7) {
 			return g.Accent, palette.Base
 		}
 	case "twotone":

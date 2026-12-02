@@ -14,6 +14,7 @@ const SwayFrames = 8
 var swayPerPixel = map[string]float64{
 	"vallisneria": 0.025, "stem": 0.018, "sword": 0.012, "crypt": 0.01,
 	"fern": 0.02, "anubias": 0.006,
+	"seafan": 0.02, "toadstool": 0.008, "anemone": 0.05, "caulerpa": 0.025,
 }
 
 // LayerFrames draws the scenery's three depth bands (back on the water,
