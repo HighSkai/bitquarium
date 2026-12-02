@@ -1,0 +1,325 @@
+# Bitquarium build plan
+
+A 16-bit pixel-art aquarium that lives in the Windows tray (the `^` overflow by the clock).
+When the PC goes idle, or you click the tray icon, every monitor turns into one long fish tank:
+sand, rocks, swaying plants, bubbles and fish that swim from one screen to the next.
+`Esc` closes it and Bitquarium goes back to the tray.
+
+Everything is generated in code from a seed, with no image files, in the same style as
+[bitsai](https://github.com/HighSkai/bitsai): hue-shifted 7-slot color ramps, top-left light,
+a dark outline on the bottom and right edges, and pixel cleanup passes.
+
+## Decisions
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Language | **Go** | bitsai's `palette` and `canvas` packages give Bitquarium the same look for free. |
+| Drawing | **Ebitengine v2.10** (`github.com/hajimehoshi/ebiten/v2`) | Pure Go on Windows (no cgo), GPU scaling, made for pixel art. |
+| Tray | **`fyne.io/systray` v1.12** | Native tray icon, submenus, checkboxes and left-click (`SetOnTapped`). |
+| Windows calls | **`golang.org/x/sys/windows`** | Idle time, fullscreen check, job objects, registry. No other dependencies. |
+| Tank type | **Freshwater or reef, picked at random each launch** | Your choice. The tray can also lock it to one. |
+| Closing | **`Esc` only** | Mouse and other keys do nothing, so it can run as decor. |
+| Repo | **Public, MIT** (same as bitsai) | Public lets the auto-updater read GitHub Releases. |
+
+## How it stays at zero cost in the background
+
+Bitquarium is one `bitquarium.exe` that runs in two modes:
+
+- **Tray mode** (the default) is the only thing running in the background. It shows the tray icon and menu,
+  saves settings, and checks idle time once every 10 seconds. That check is a single Windows call.
+  It has no window, no render loop and no GPU use.
+- **Pane mode** (`bitquarium.exe --scene ...`) draws the aquarium on one monitor. The tray starts one pane
+  process per monitor. When you press `Esc` the panes exit, so Windows takes back all their memory and GPU.
+  Nothing has to be cleaned up by hand.
+
+| State | CPU | RAM | GPU |
+| --- | --- | --- | --- |
+| Tray only | ~0% (wakes every 10 s) | target < 15 MB | none |
+| Aquarium open | target < 3% of one core per monitor | target < 60 MB per monitor | small (480×270-ish canvas scaled up) |
+| After `Esc` | same as tray only | same as tray only | none |
+
+These targets are checked in milestone 1, before any art is written.
+
+## Multi-monitor: one tank across all screens
+
+Ebitengine opens one window per process. So each monitor gets its own pane process, and the panes stay in step
+without talking to each other:
+
+1. The tray picks a **seed** and a **start time**, and starts one pane per monitor with
+   `--scene --monitor=i --seed=S --start=T`.
+2. Every pane builds the **whole** tank from the seed. Generation is deterministic: seeded PCG,
+   no map iteration, no goroutines in the simulation.
+3. Every pane steps the same fixed 60 Hz simulation to tick `(now − T) / dt`. Same binary, same seed,
+   same tick count gives the same fish positions in every pane, so a fish leaving the right edge of
+   screen 1 shows up on the left edge of screen 2.
+4. Each pane draws only its own slice of the world.
+
+**World layout.** Monitors are sorted left to right by their Windows desktop position (`EnumDisplayMonitors`;
+every pane gets the same list). Each pane finds its own monitor with `MonitorFromWindow` and places itself in that list.
+World width is the sum of the pane widths. Fish depth is stored as 0 (surface) to 1 (floor), so a fish keeps its depth
+when it crosses onto a taller or shorter screen. The sand line continues across the bezels.
+
+`shortcut:` monitors stacked on top of each other are treated as if they sat side by side. Upgrade if someone stacks screens.
+
+**Pixel size.** Each pane uses a whole-number scale `s = round(physicalHeight / 270)`: 1080p → 4×, 1440p → 5×, 4K → 8×.
+Its canvas is `ceil(W/s) × ceil(H/s)`, so pixels are about the same size on every screen.
+A `FinalScreenDrawer` scales the canvas up with `FilterNearest` so the pixels stay sharp.
+
+**Closing.** `Esc` in any pane makes that process exit with code 0. The tray sees this and ends the other panes.
+All panes are in a Windows **job object** with kill-on-close, so they also exit if the tray crashes.
+
+**Sleep / resume.** If a pane falls more than 5 s behind its clock (because the PC slept), it exits with code 3.
+The tray then restarts every pane with the same seed and a new start time, instead of making each pane replay hours of ticks.
+
+## Idle launch rules
+
+Every 10 seconds the tray:
+
+1. Reads idle time with `GetLastInputInfo`.
+2. If idle time ≥ the setting and no aquarium is open, it calls `SHQueryUserNotificationState`. It launches only when the
+   answer is `QUNS_ACCEPTS_NOTIFICATIONS` or `QUNS_QUIET_TIME`. This one call skips launching while the PC is locked,
+   a game or fullscreen video is running, or you are presenting.
+3. If an aquarium is open and the PC gets locked (`QUNS_NOT_PRESENT`), it closes the panes so nothing renders behind the lock screen.
+
+Bitquarium never calls `SetThreadExecutionState`, so the monitors still turn off on your normal power-plan timer.
+Milestone 1 checks that Ebitengine doesn't keep the display awake by itself.
+
+## Tray menu (the only controls)
+
+Left-click the icon to open the aquarium. Right-click for the menu:
+
+```
+Open aquarium
+New tank                         new seed; restarts the panes if they are open
+───────────────
+Tank             ▸ Random · Freshwater · Reef
+Fish             ▸ Few · Some · Lots
+Plants & coral   ▸ Sparse · Normal · Dense
+Bubbles          ▸ Off · Some · Lots
+Speed            ▸ Slow · Normal · Fast
+Start when idle  ▸ Off · 1 · 2 · 5 · 10 · 15 · 30 min
+Screens          ▸ All screens · Main screen only
+Keep this tank                   reuse the last seed instead of a new one each launch
+───────────────
+Start with Windows               HKCU\...\Run key
+Check for updates (v0.1.0)
+Quit
+```
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| Fish | Few 4–6 · Some 8–12 · Lots 16–24 (per screen) | Some |
+| Plants & coral | Sparse · Normal · Dense (multiplies plant count 0.5× / 1× / 1.6×) | Normal |
+| Bubbles | Off · Some · Lots | Some |
+| Speed | Slow 0.6× · Normal 1× · Fast 1.5× (swimming, sway and bubbles) | Normal |
+| Start when idle | Off, or minutes | 5 min |
+| Start with Windows | on / off | on |
+
+Settings are stored in `%APPDATA%\Bitquarium\settings.json`. Panes read the file when they start, so a change applies the next time
+the aquarium opens (or straight away with **New tank**). A named mutex makes sure only one tray icon runs.
+
+The tray icon is a fish from the fish generator, built at startup and wrapped as a PNG-in-ICO.
+
+## Art direction
+
+The art follows bitsai's rules. bitsai's `internal/palette` and `internal/canvas` are copied into `internal/` (same author, MIT).
+They are under `internal/` in bitsai, so Go won't let another module import them.
+
+- **Ramps.** Paint only with ramp slots (outline, deep, shade, base, light, highlight). New aquatic materials are one-liners with
+  `palette.Shifted("#hex")`: water blues and teals, sand, coral pinks, fish colors.
+- **Shapes.** Use `canvas.Spline` + `canvas.Tube` for leaves, eelgrass ribbons, fins, driftwood and coral branches. Use `Shade` for
+  lighting from the top left.
+- **Cleanup.** Every sprite ends with `Outline`, `Thin` and `Despeckle`, exactly like bitsai's parts.
+- **Anchors.** Parts hand measured anchor points to the next part, like bitsai's pot → soil → trunk. The substrate gives a height map.
+  Rocks and wood sit on it and expose attach points. Java fern, anubias, moss, corals and anemones attach to those points.
+  Clownfish use their anemone as a home point. Nothing floats and nothing clips.
+- **Water.** A vertical gradient between ramp steps with 4×4 Bayer dithering instead of smooth blending. This is the main 16-bit cue.
+  Freshwater is tinted teal-green and reef is clear blue.
+- **Depth.** Three layers: back, middle, front. The back layer is mixed about 40% toward the water color, the way things fade with
+  distance underwater. Fish swim in all three layers, so they pass behind and in front of plants.
+- **Animation.** Sway is baked at startup as 8 frames per plant: each row is shifted sideways by a sine wave that grows with height.
+  Every frame gets the cleanup passes, so motion stays pixel-clean. At runtime, drawing is just choosing frames.
+
+### Aquascaping rules (a tank a fishkeeper would recognize)
+
+- Tall plants at the back, medium plants in the middle, a short carpet at the front. An open swimming lane through the middle.
+- The substrate slopes up toward the back.
+- Each screen gets one main focal point (a big stone or driftwood) at about one third of its width, never in the center.
+  Groups come in odd numbers.
+- Reef tanks have live-rock piles with caves and arches, open sand in front, and corals placed on the rock.
+
+## Reference species
+
+Each row says what the real animal or plant looks like and how the generator draws it.
+Fish are built from a body profile plus fins, tail, eye and a pattern, all attached at anchors.
+The body is darker on top and lighter underneath (countershading), like real fish.
+
+### Freshwater fish
+
+| Species | Zone | Shape and marks | Behavior |
+| --- | --- | --- | --- |
+| Neon / cardinal tetra | middle | slender, ~8 px; electric-blue side stripe; red lower rear (cardinal: red belly all the way) | schools of 6–12 |
+| Harlequin rasbora | middle | deeper body; copper with a black wedge at the rear | schools |
+| Guppy | top–middle | small body, big fan or veil tail in bright mixed colors | loose groups |
+| Betta | top–middle | stocky body with huge flowing fins; one jewel color | one per tank, slow hovering |
+| Angelfish | middle | tall triangle; long dorsal, anal and thread-like pelvic fins; silver with 3–4 black bars | slow gliding, often in pairs |
+| Dwarf gourami | top–middle | oval; thread-like feelers; orange-red with blue slanted bars | slow and curious |
+| Hatchetfish | top | flat back, deep keel-shaped belly; silver | stays just under the surface |
+| Corydoras | bottom | arched back, flat belly, barbels; bronze or speckled | groups pick along the sand and sometimes dart up for air |
+| Otocinclus | on leaves and glass | small; dark side stripe | clings to leaves and slides along |
+| Cherry shrimp, nerite snail | bottom, rocks | tiny red shrimp; striped round shell | walk / crawl slowly |
+
+### Reef fish
+
+| Species | Zone | Shape and marks | Behavior |
+| --- | --- | --- | --- |
+| Ocellaris clownfish | at the anemone | oval; orange with 3 white bands edged in black | stays near its anemone |
+| Blue tang | open water | flat oval; royal blue, black pattern, yellow tail | long cruises across screens |
+| Yellow tang | open water | disc with a pointed snout; all yellow, white spine near the tail | grazes on rocks |
+| Royal gramma | near rocks | small; purple front fading to yellow back | hovers at cave mouths |
+| Green chromis | middle | small, forked tail; blue-green | schools |
+| Firefish goby | low | slender with a tall front fin; white front fading to red-orange tail | hovers over its burrow and darts in |
+| Mandarin dragonet | bottom | small and round; swirls of blue and orange | slow hops over rock |
+| Cleaner shrimp | rocks | red and white stripes, long white antennae | walks on rock |
+
+### Freshwater plants and hardscape
+
+| Plant | Layer | How it is drawn |
+| --- | --- | --- |
+| Vallisneria (eelgrass) | back | long ribbon leaves (`Tube`); the strongest sway |
+| Cabomba / red stem plants | back | upright stems with a pair of fine, fan-shaped leaves at each node; green or red |
+| Amazon sword | middle (centerpiece) | rosette of broad, pointed leaves on stalks |
+| Cryptocoryne | middle–front | low rosette of wavy, bronze-green leaves |
+| Java fern | on wood or rock | blade-shaped leaves with wavy edges, growing from a rhizome that is attached, not planted |
+| Anubias | on wood or rock | dark, glossy oval leaves on a rhizome; barely sways |
+| Java moss | on wood or rock | fuzzy dark clumps |
+| Dwarf hairgrass | front carpet | dense tufts of thin blades |
+| Marimo moss ball | front | round fuzzy ball on the sand |
+| Stones | — | grey-blue angular stones; one main stone at a third of the screen |
+| Driftwood | — | branching wood that reuses bitsai's trunk-and-branch ideas with the `deadwood` and bark ramps |
+
+### Reef corals
+
+| Coral | How it is drawn |
+| --- | --- |
+| Live rock | stacked lumpy blobs with purple coralline patches; caves and arches |
+| Staghorn (Acropora) | branching tree of `Tube` strokes with lighter growing tips |
+| Brain coral | dome with a winding groove pattern |
+| Mushroom coral | flat discs on rock |
+| Zoanthids | clusters of tiny, brightly colored polyps |
+| Toadstool leather coral | stalk with a mushroom cap; sways gently |
+| Sea fan | flat fan of fine branches in purple or red; sways |
+| Bubble-tip anemone | column with many swaying, bulb-tipped tentacles; home for the clownfish |
+| Grape caulerpa | green fronds made of little grape-like beads |
+
+### Effects
+
+- **Bubbles.** An air-stone column in some tanks, tiny oxygen bubbles rising off plant leaves (pearling), and the odd bubble from a fish.
+  Bubbles wobble as they rise, speed up, and pop in two frames at the surface.
+- **Light rays.** 3–6 slanted, dithered beams from the surface that slowly drift and pulse.
+- **Surface.** A wavy highlight line, 4 frames looping.
+- **Particles.** Slowly drifting specks, which make the water look deep for almost no cost.
+- **Caustics** (the moving light pattern on the sand) come later, in milestone 7.
+
+## Fish behavior
+
+Each fish has a few simple states. There is no physics engine.
+
+- **Cruise.** Steer toward a wander target inside the species' depth band.
+- **Hover.** Slow down and flutter the fins.
+- **Dart.** A short burst of speed.
+- **School.** Simple flocking within a species: keep apart, swim the same way, stay close.
+- **Forage** (bottom fish). Skitter along the sand and pause.
+- **Graze** (otocinclus, tangs). Stick to leaves or rock.
+- **Home** (clownfish, gramma, goby). Stay within a radius of the anemone, cave or burrow.
+
+A fish turns around with 1–2 squashed turn frames instead of flipping instantly. The tail wags over 4 frames.
+The glass at the far left and far right of the whole tank is the only wall. Bezels between monitors are not walls.
+The **Speed** setting scales movement, sway and bubbles.
+
+## Project layout
+
+```text
+cmd/bitquarium/      main: tray mode by default, --scene runs one pane
+internal/
+  palette/ canvas/   copied from bitsai, plus aquatic materials
+  tank/              seed → tank: theme, substrate, hardscape, plants, corals, fish list (pure, deterministic)
+  art/               sprite generators: fish, plants, corals, rocks, wood, water, bubbles
+  sim/               fixed-step behavior for fish, bubbles and particles
+  scene/             Ebitengine game for one pane of the world
+  tray/              menu, idle watcher, pane launcher (job object), autostart
+  settings/          settings.json
+  update/            GitHub Releases self-update
+```
+
+## Milestones
+
+Each milestone ends with something you can run.
+
+| # | Milestone | Done when |
+| :-: | --- | --- |
+| 1 | **Tray + empty panes.** Menu wired to settings, single instance, autostart, idle watcher, one pane per monitor showing the dithered water and a test square that crosses all screens. `Esc` closes everything. | Task Manager shows ~0% CPU and < 15 MB for the tray over 10 min. The square crosses monitors without a jump. `Esc` leaves no pane processes. The display still sleeps on its normal timer. |
+| 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
+| 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
+| 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
+| 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
+| 6 | **Ship it.** Generated `.ico`, `go-winres` manifest and version info, a GitHub Actions release on each `v*` tag, **Check for updates**. | Tagging `v0.1.0` produces a release, and an older build updates itself from the tray. |
+| 7 | **Extras, only if you want them.** Caustics, day/night colors that follow the clock, shareable tank codes (like bitsai's share codes). | — |
+
+## Testing
+
+These follow bitsai's approach:
+
+- **Golden renders.** Each generator has fixed-seed PNG goldens, so art changes show up as diffs.
+- **Art lint over 1,000 random tanks.** No clipped sprites. Every plant and coral is rooted on the substrate or an attach point.
+  No fish spawns inside rock. Fish base colors contrast with the water behind them. Every screen has a focal point.
+- **Determinism.** Build two worlds from the same seed, step both 10,000 ticks, and check the state hashes match.
+  This is the test that keeps multi-monitor sync honest.
+- **Contact sheets** are rebuilt with environment variables, the same way bitsai's are (`BITQUARIUM_SHEET=... go test ./internal/tank -run Sheet`).
+
+## Updates
+
+**Check for updates** reads `api.github.com/repos/HighSkai/bitquarium/releases/latest` and compares that tag with the version
+built into the exe. If the release is newer, it:
+
+1. Downloads `bitquarium.exe` and `checksums.txt` from the release, and checks the SHA-256.
+2. Closes any open panes.
+3. Renames the running exe to `bitquarium.exe.old` (Windows allows renaming a running exe) and writes the new one in its place.
+4. Starts the new exe, which deletes `.old`.
+
+This is about 80 lines with no updater library. The release workflow builds with
+`-ldflags "-H=windowsgui -s -w -X main.version=<tag>"` and uploads the exe and the checksums.
+
+## Left out on purpose
+
+- A settings window. The tray menu is the only UI, as you asked.
+- Mouse interaction, sound, and macOS/Linux support. The idle check, fullscreen check and job object are Windows-only.
+- Automatic update checks. Updates are only checked when you click the menu item.
+- Code signing. Without it, Windows SmartScreen warns the first time a downloaded exe runs. Signing costs money every year.
+
+## Check early (milestone 1 spike)
+
+1. Ebitengine fullscreen on each monitor when the monitors have different DPI scaling. Test on your actual setup.
+2. Whether Ebitengine stops Windows from turning the display off.
+3. Which pane has keyboard focus when they open, so `Esc` works straight away.
+4. Tray RAM with Ebitengine linked into the same exe. If it goes over 15 MB, split it into `bitquarium.exe` (tray)
+   and `bitquarium-scene.exe` (panes).
+5. Windows 11 puts new tray icons in the `^` overflow. That is where you want it; drag it onto the taskbar to pin it.
+
+## Sources
+
+- Your bitsai repo: [github.com/HighSkai/bitsai](https://github.com/HighSkai/bitsai): palette, canvas, anchor and lint approach.
+- Freshwater plants: [Aquarium Co-Op: easy plants](https://www.aquariumcoop.com/blogs/aquarium/easy-aquarium-plants),
+  [Chewy: live aquarium plants](https://www.chewy.com/education/fish/general/live-aquarium-plants),
+  [list of freshwater aquarium plant species](https://wiki.riteme.site/wiki/Freshwater_aquarium_plant_species).
+- Reef: [Bulk Reef Supply: beginner corals](https://www.bulkreefsupply.com/content/post/top-beginner-corals-for-saltwater-reef-tanks),
+  [LiveAquaria: popular saltwater fish](https://www.liveaquaria.com/blogs/stocking-your-aquarium/popular-saltwater-fish-for-beginners).
+- Pixel fish, for size and motion reference only (the art is generated, never copied):
+  [angelfish pixel animation](https://operating-potato.github.io/Aquarium/Pterophyllum_scalare),
+  [Pixel FancyFish guppies, 16×13 px](https://chancekite.itch.io/pixelfancyfish-guppyfish),
+  [Pixel Gnome fish pack](https://pixelgnome.itch.io/fish).
+- Procedural plants: [pixel plant L-system generator](https://xkatiesix.itch.io/pixelplant),
+  [L-systems lecture notes (from *The Algorithmic Beauty of Plants*)](https://www.cs.umd.edu/class/fall2018/cmsc425/Lects/lect13-L-systems.pdf).
+- Libraries: [Ebitengine](https://ebitengine.org), [fyne.io/systray](https://pkg.go.dev/fyne.io/systray),
+  Win32 [`GetLastInputInfo`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getlastinputinfo),
+  [`SHQueryUserNotificationState`](https://learn.microsoft.com/windows/win32/api/shellapi/nf-shellapi-shqueryusernotificationstate).

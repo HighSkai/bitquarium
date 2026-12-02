@@ -1,0 +1,8 @@
+# build output
+/bitquarium.exe
+/bitquarium.exe.old
+/bitquarium-scene.exe
+/dist/
+
+# art review contact sheets
+/sheet*.png
