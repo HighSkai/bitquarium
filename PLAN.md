@@ -40,11 +40,15 @@ Measured in milestone 1 on a 2880×1800 laptop screen:
 | State | CPU | RAM (Task Manager) | GPU |
 | --- | --- | --- | --- |
 | Tray only | 0 ms in 60 s | 3.2 MB | none |
-| Aquarium open | 1.3% of one core per monitor (30 fps) | 36 MB per monitor | small (412×258 canvas scaled 7×) |
+| Aquarium open | 1.2–13% of one core per monitor (see below) | 50–66 MB per monitor | small (412×258 canvas scaled 7×) |
 | After `Esc` | same as tray only | same as tray only | none |
 
-Panes draw at 30 fps: they keep the last frame on screen and skip every other one. At 60 fps a pane used 11.7% of a core.
-Milestone 4 rechecks this with a full tank.
+Panes draw at 30 fps: they keep the last frame on screen and skip every other one.
+
+Milestone 4 measured a full tank (Lots of fish, Dense plants, Lots of bubbles). Bitquarium's own code is under 1% of
+a pane's time; the rest is DirectX presenting frames. That cost swings between 1.2% and 13% of a core from run to run
+depending on what else the GPU is doing, and an empty tank swings across the same range. Memory is mostly the eight
+pre-drawn sway frames of each scenery layer; a layer where nothing sways is stored once.
 
 ## Multi-monitor: one tank across all screens
 
@@ -274,7 +278,7 @@ Each milestone ends with something you can run.
 | ✅ 1 | **Tray + empty panes.** Menu wired to settings, single instance, autostart, idle watcher, one pane per monitor showing the dithered water and a test square that crosses all screens. `Esc` closes everything. | Task Manager shows ~0% CPU and < 15 MB for the tray over 10 min. The square crosses monitors without a jump. `Esc` leaves no pane processes. The display still sleeps on its normal timer. |
 | ✅ 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
 | ✅ 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
-| 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
+| ✅ 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
 | 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
 | 6 | **Ship it.** Generated `.ico`, `go-winres` manifest and version info, a GitHub Actions release on each `v*` tag, **Check for updates**. | Tagging `v0.1.0` produces a release, and an older build updates itself from the tray. |
 | 7 | **Extras, only if you want them.** Caustics, day/night colors that follow the clock, shareable tank codes (like bitsai's share codes). | — |

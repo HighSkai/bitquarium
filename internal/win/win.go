@@ -25,6 +25,8 @@ var (
 	pGetMessage          = user32.NewProc("GetMessageW")
 	pPostThreadMessage   = user32.NewProc("PostThreadMessageW")
 	pFindWindow          = user32.NewProc("FindWindowW")
+	pSetForeground       = user32.NewProc("SetForegroundWindow")
+	pAllowForeground     = user32.NewProc("AllowSetForegroundWindow")
 	pMonitorFromWindow   = user32.NewProc("MonitorFromWindow")
 	pGetMonitorInfo      = user32.NewProc("GetMonitorInfoW")
 	pEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
@@ -106,6 +108,21 @@ func WindowMonitor(title string) (Rect, bool) {
 	}{size: 40}
 	ok, _, _ := pGetMonitorInfo.Call(m, uintptr(unsafe.Pointer(&info)))
 	return info.monitor, ok != 0
+}
+
+// Focus brings the window titled title to the front, if Windows allows it.
+func Focus(title string) {
+	t, _ := windows.UTF16PtrFromString(title)
+	if h, _, _ := pFindWindow.Call(0, uintptr(unsafe.Pointer(t))); h != 0 {
+		pSetForeground.Call(h)
+	}
+}
+
+// LetChildrenFocus passes this process's right to take the foreground on to
+// the processes it starts next (it only has that right just after a click).
+func LetChildrenFocus() {
+	const asfwAny = ^uintptr(0)
+	pAllowForeground.Call(asfwAny)
 }
 
 // AllowDisplaySleep clears this thread's "display required" flag. GLFW sets it for

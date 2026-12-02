@@ -9,8 +9,10 @@ package scene
 import (
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -49,9 +51,10 @@ type game struct {
 	mine     win.Rect
 	pane     pane
 	tank     *tank.Tank
-	layers   [3]*ebiten.Image // back (with the water), middle, front
+	layers   [3][]*ebiten.Image // back (with the water), middle, front; one per sway frame
 	world    *sim.World
 	fish     [][]sprite // per group: the genome's frames
+	fx       *fx
 }
 
 type sprite struct {
@@ -101,6 +104,14 @@ func (g *game) Update() error {
 		g.world.Step()
 	}
 	g.caughtUp = g.caughtUp || g.world.Tick >= target
+	g.fx.update()
+	if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*6) == 0 { // now and then a fish lets out a bubble
+		grp := g.world.Groups[g.fx.r.IntN(len(g.world.Groups))]
+		f := g.world.Fish[grp.First+g.fx.r.IntN(grp.Size)]
+		if x := f.X - float64(g.pane.x); x > 0 && x < float64(g.pane.w) && f.D < 0.9 {
+			g.fx.emit(x+f.Facing*grp.Genome.L/2, g.fishY(x, f.D, grp), 1)
+		}
+	}
 	return nil
 }
 
@@ -123,13 +134,27 @@ func (g *game) place() {
 	if g.ready && mine == g.mine && slices.Equal(all, g.monitors) {
 		return
 	}
+	if !g.ready {
+		// Windows draws a focused fullscreen window straight to the screen, far
+		// cheaper than compositing it, and gives it the keyboard for Esc. It only
+		// works when the tray was allowed to hand focus on, so it is best effort.
+		win.Focus(g.title)
+	}
 	g.mine, g.monitors = mine, all
 	var worldW int
 	g.pane, worldW = layout(all, mine)
 	g.tank = tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x}, g.s.PlantDensity())
-	for i, l := range g.tank.Layers() {
-		g.layers[i] = ebiten.NewImageFromImage(l)
+	uploaded := map[*image.RGBA]*ebiten.Image{} // still layers repeat one image
+	for i, frames := range g.tank.LayerFrames() {
+		g.layers[i] = g.layers[i][:0]
+		for _, img := range frames {
+			if uploaded[img] == nil {
+				uploaded[img] = ebiten.NewImageFromImage(img)
+			}
+			g.layers[i] = append(g.layers[i], uploaded[img])
+		}
 	}
+	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
 
 	g.world = sim.New(g.o.Seed, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor())
 	g.caughtUp = false
@@ -147,6 +172,7 @@ func (g *game) place() {
 		g.fish = append(g.fish, frames)
 	}
 	g.ready = true
+	debug.FreeOSMemory() // the pixels are on the GPU now; hand the build-time memory back
 }
 
 func (g *game) Draw(screen *ebiten.Image) {
@@ -162,10 +188,26 @@ func (g *game) Draw(screen *ebiten.Image) {
 		return // 30 fps is plenty for slow fish, and halves the work
 	}
 	g.drawnTick = g.world.Tick / 2
-	for l, layer := range g.layers {
-		screen.DrawImage(layer, nil)
-		g.drawFish(screen, l)
-	}
+	secs := float64(g.world.Tick) / sim.TPS
+	sway := int(secs*g.s.SpeedFactor()/0.4) % tank.SwayFrames
+	screen.DrawImage(g.layers[0][sway], nil)
+	g.fx.drawRays(screen, secs)
+	g.drawFish(screen, 0)
+	screen.DrawImage(g.layers[1][sway], nil)
+	g.drawFish(screen, 1)
+	g.fx.drawWater(screen)
+	screen.DrawImage(g.layers[2][sway], nil)
+	g.drawFish(screen, 2)
+	g.fx.drawSurface(screen, secs)
+}
+
+// fishY is the pane row of a fish's middle at column x and depth d: just under
+// the surface at d=0, resting on the sand in front of or behind the plants at d=1.
+func (g *game) fishY(x, d float64, grp sim.Group) float64 {
+	halfH := grp.Genome.H / 2
+	floor := float64(g.tank.Ground(min(max(int(x), 0), g.pane.w-1), tank.LayerZ[grp.Layer]))
+	top := 3 + halfH
+	return top + d*(floor-halfH-top)
 }
 
 // drawFish draws the fish swimming in layer l that are on this screen.
@@ -174,7 +216,6 @@ func (g *game) drawFish(screen *ebiten.Image, l int) {
 		if grp.Layer != l {
 			continue
 		}
-		halfH := grp.Genome.H / 2
 		for _, f := range g.world.Fish[grp.First : grp.First+grp.Size] {
 			x := f.X - float64(g.pane.x)
 			if x < -40 || x > float64(g.pane.w)+40 {
@@ -189,10 +230,7 @@ func (g *game) drawFish(screen *ebiten.Image, l int) {
 			case f.Facing < 0:
 				frame += 4
 			}
-			// depth 0 is just under the surface, 1 is resting on the sand at this layer's depth
-			floor := float64(g.tank.Ground(min(max(int(x), 0), g.pane.w-1), tank.LayerZ[l]))
-			top := 3 + halfH
-			y := top + f.D*(floor-halfH-top)
+			y := g.fishY(x, f.D, grp)
 			s := g.fish[gi][frame]
 			var op ebiten.DrawImageOptions
 			op.GeoM.Translate(math.Floor(x)-float64(s.rootX), math.Floor(y)-float64(s.rootY))

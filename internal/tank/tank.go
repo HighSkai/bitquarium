@@ -25,15 +25,17 @@ type Item struct {
 	X, Y         int     // top-left, in pane pixels
 	Z            float64 // 0 at the back glass, 1 at the front: the draw order
 	Kind         string
-	RootX, RootY int  // where it is planted, in pane pixels
-	Clipped      bool // its generator drew past its canvas (an art bug)
+	RootX, RootY int     // where it is planted, in pane pixels
+	Sway         float64 // how far its tip sways, in pixels
+	Clipped      bool    // its generator drew past its canvas (an art bug)
 }
 
 type Tank struct {
 	Pane
 	Reef  bool
 	Water *image.RGBA
-	Items []Item // back to front
+	Items []Item  // back to front
+	Stone *[2]int // where an air stone bubbles from, if there is one
 	seed  uint64
 }
 
@@ -94,7 +96,8 @@ func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
 	if z < 0.3 {
 		fog = (0.3 - z) / 0.3 * 0.45
 	}
-	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y, Clipped: s.C.Clipped}
+	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y,
+		Sway: swayPerPixel[kind] * float64(s.C.H), Clipped: s.C.Clipped}
 	if it.X < 0 || it.X+s.C.W > b.W {
 		return it // wider than the screen: leave it out
 	}
@@ -201,6 +204,10 @@ func (b *builder) freshwater(density float64) {
 	for range r.IntN(3) {
 		b.plant("marimo", art.Marimo(r, between(r, 2.5, 4.5)), r.IntN(W), between(r, 0.8, 0.95))
 	}
+	if r.IntN(2) == 0 { // an air stone, away from the focal point
+		it := b.plant("airstone", art.Rock(r, 6, 3.5, palette.ID("slate")), W-focal+int(between(r, -0.1, 0.1)*float64(W)), between(r, 0.5, 0.7))
+		b.Stone = &[2]int{it.RootX, it.Y}
+	}
 	for range 2 + r.IntN(3) {
 		k := between(r, 4, 8)
 		b.plant("pebble", art.Rock(r, k, k*0.7, palette.ID([]string{"seiryu", "stone", "slate"}[r.IntN(3)])), r.IntN(W), between(r, 0.7, 0.95))
@@ -216,27 +223,6 @@ func (t *Tank) Fog() color.RGBA {
 		return palette.Mat(palette.ID("reef water"))[palette.Base]
 	}
 	return palette.Mat(palette.ID("fresh water"))[palette.Base]
-}
-
-// Layers draws the scenery as three depth bands for fish to swim between:
-// the back (on the water), the middle and the front.
-func (t *Tank) Layers() [3]*image.RGBA {
-	var out [3]*image.RGBA
-	for i := range out {
-		out[i] = image.NewRGBA(t.Water.Rect)
-	}
-	draw.Draw(out[0], out[0].Rect, t.Water, image.Point{}, draw.Src)
-	for _, it := range t.Items {
-		l := 0
-		switch {
-		case it.Z >= 0.7:
-			l = 2
-		case it.Z >= 0.3:
-			l = 1
-		}
-		draw.Draw(out[l], it.Img.Rect.Add(image.Pt(it.X, it.Y)), it.Img, image.Point{}, draw.Over)
-	}
-	return out
 }
 
 // Render draws the tank into one image, for tests and contact sheets.
