@@ -3,6 +3,7 @@
 package tray
 
 import (
+	"errors"
 	"log"
 	"math/rand/v2"
 	"os"
@@ -25,7 +26,8 @@ type app struct {
 	job       windows.Handle
 	log       *os.File
 	panes     int    // pane processes still running
-	reopen    bool   // start a new tank once the current panes have exited
+	reopen    bool   // start the aquarium again once the current panes have exited
+	resume    bool   // and keep the same tank when it does
 	stopEsc   func() // releases the global Esc hotkey
 	idleStamp uint32 // input time stamp of the idle spell that last opened the aquarium
 }
@@ -155,10 +157,11 @@ func (a *app) open() {
 	if a.panes > 0 {
 		return
 	}
-	if !a.s.KeepTank || a.s.Seed == 0 {
+	if !a.resume && (!a.s.KeepTank || a.s.Seed == 0) {
 		a.s.Seed = rand.Uint64()
 		a.save()
 	}
+	a.resume = false
 	exe, err := os.Executable()
 	if err != nil {
 		log.Printf("open: %v", err)
@@ -195,7 +198,13 @@ func (a *app) open() {
 
 // wait treats any pane exiting (Esc or a crash) as the end of the aquarium.
 func (a *app) wait(cmd *exec.Cmd) {
-	if err := cmd.Wait(); err != nil {
+	err := cmd.Wait()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 3 { // the pane slept and lost its place; same tank, fresh clock
+		a.mu.Lock()
+		a.reopen, a.resume = true, true
+		a.mu.Unlock()
+	} else if err != nil {
 		log.Printf("pane exited: %v", err)
 	}
 	a.closeAll()

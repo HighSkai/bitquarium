@@ -1,0 +1,61 @@
+package sim
+
+import "testing"
+
+// Every pane steps its own copy of the world; they only agree if stepping is exact.
+func TestSameSeedSameFish(t *testing.T) {
+	a, b := New(42, 1400, 3, 10, 1), New(42, 1400, 3, 10, 1)
+	for range 10_000 {
+		a.Step()
+		b.Step()
+	}
+	for i := range a.Fish {
+		fa, fb := a.Fish[i], b.Fish[i]
+		if fa.X != fb.X || fa.D != fb.D || fa.Facing != fb.Facing || fa.Phase != fb.Phase {
+			t.Fatalf("fish %d differs after 10,000 ticks: %+v vs %+v", i, fa, fb)
+		}
+	}
+}
+
+func TestFishStayInTheTank(t *testing.T) {
+	for seed := range uint64(30) {
+		w := New(seed, 480, 1, []int{5, 10, 20}[seed%3], 1.5)
+		if len(w.Fish) == 0 {
+			t.Fatalf("seed %d: no fish", seed)
+		}
+		moved := 0.0
+		start := w.Fish[0].X
+		for range 3000 {
+			w.Step()
+			for i, f := range w.Fish {
+				if f.X < 0 || f.X > w.W || f.D < 0 || f.D > 1 {
+					t.Fatalf("seed %d fish %d left the tank: x=%.1f d=%.2f", seed, i, f.X, f.D)
+				}
+			}
+			moved = max(moved, abs(w.Fish[0].X-start))
+		}
+		if moved < 5 {
+			t.Errorf("seed %d: the first fish never swam anywhere", seed)
+		}
+	}
+}
+
+func TestFishCountFollowsTheSetting(t *testing.T) {
+	for _, c := range []struct {
+		setting  string
+		screens  int
+		min, max int
+	}{{"few", 1, 4, 8}, {"some", 1, 8, 14}, {"lots", 2, 34, 46}} {
+		n := len(New(7, 480*float64(c.screens), c.screens, PerScreen(c.setting), 1).Fish)
+		if n < c.min || n > c.max {
+			t.Errorf("%s on %d screens: %d fish, want %d–%d", c.setting, c.screens, n, c.min, c.max)
+		}
+	}
+}
+
+func abs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

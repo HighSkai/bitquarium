@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -23,6 +24,9 @@ func main() {
 		*start = time.Now().UnixNano()
 	}
 	err := scene.Run(scene.Options{Monitor: *monitor, Seed: *seed, Start: *start, MainOnly: *screens == "main"})
+	if errors.Is(err, scene.ErrResync) {
+		os.Exit(3) // the tray restarts the aquarium on the same tank
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "scene:", err)
 		os.Exit(1)

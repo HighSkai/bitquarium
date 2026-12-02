@@ -207,6 +207,38 @@ func (b *builder) freshwater(density float64) {
 	}
 }
 
+// LayerZ is the depth fish in each layer swim at, for finding the sand under them.
+var LayerZ = [3]float64{0.1, 0.5, 0.85}
+
+// Fog is the water color distant things fade toward.
+func (t *Tank) Fog() color.RGBA {
+	if t.Reef {
+		return palette.Mat(palette.ID("reef water"))[palette.Base]
+	}
+	return palette.Mat(palette.ID("fresh water"))[palette.Base]
+}
+
+// Layers draws the scenery as three depth bands for fish to swim between:
+// the back (on the water), the middle and the front.
+func (t *Tank) Layers() [3]*image.RGBA {
+	var out [3]*image.RGBA
+	for i := range out {
+		out[i] = image.NewRGBA(t.Water.Rect)
+	}
+	draw.Draw(out[0], out[0].Rect, t.Water, image.Point{}, draw.Src)
+	for _, it := range t.Items {
+		l := 0
+		switch {
+		case it.Z >= 0.7:
+			l = 2
+		case it.Z >= 0.3:
+			l = 1
+		}
+		draw.Draw(out[l], it.Img.Rect.Add(image.Pt(it.X, it.Y)), it.Img, image.Point{}, draw.Over)
+	}
+	return out
+}
+
 // Render draws the tank into one image, for tests and contact sheets.
 func (t *Tank) Render() *image.RGBA {
 	out := image.NewRGBA(t.Water.Rect)

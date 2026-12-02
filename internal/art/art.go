@@ -42,8 +42,9 @@ func (s Sprite) Image(fog color.RGBA, amount float64) *image.RGBA {
 		if px.A == 0 {
 			continue
 		}
-		mix := func(a, b uint8) uint8 { return uint8(math.Round(float64(a) + (float64(b)-float64(a))*amount)) }
-		img.SetRGBA(i%s.C.W, i/s.C.W, color.RGBA{mix(px.R, fog.R), mix(px.G, fog.G), mix(px.B, fog.B), 255})
+		k := float64(px.A) / 255 // image.RGBA wants color premultiplied by alpha
+		mix := func(a, b uint8) uint8 { return uint8(math.Round((float64(a) + (float64(b)-float64(a))*amount) * k)) }
+		img.SetRGBA(i%s.C.W, i/s.C.W, color.RGBA{mix(px.R, fog.R), mix(px.G, fog.G), mix(px.B, fog.B), px.A})
 	}
 	return img
 }
