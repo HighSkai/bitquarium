@@ -17,6 +17,7 @@ import (
 
 	"github.com/HighSkai/bitquarium/internal/palette"
 	"github.com/HighSkai/bitquarium/internal/settings"
+	"github.com/HighSkai/bitquarium/internal/tank"
 	"github.com/HighSkai/bitquarium/internal/win"
 )
 
@@ -32,7 +33,8 @@ type Options struct {
 type game struct {
 	o       Options
 	speed   float64
-	water   uint8 // palette material
+	density float64
+	reef    bool
 	title   string
 	updates int
 
@@ -41,7 +43,7 @@ type game struct {
 	mine     win.Rect
 	pane     pane
 	worldW   int
-	bg       *ebiten.Image
+	bg       *ebiten.Image // water, sand, hardscape and plants
 	marker   *ebiten.Image // shortcut: a test square standing in for fish until milestone 3
 	tick     int64
 	drawn    int64 // tick/2 of the last frame drawn
@@ -53,13 +55,11 @@ func Run(o Options) error {
 		fmt.Fprintln(os.Stderr, "settings:", err)
 	}
 	g := &game{
-		o:     o,
-		speed: s.SpeedFactor(),
-		water: palette.ID("fresh water"),
-		title: fmt.Sprintf("Bitquarium pane %d", os.Getpid()), // unique, so the pane can find its own window
-	}
-	if s.Tank == "reef" || s.Tank == "random" && o.Seed&1 == 1 {
-		g.water = palette.ID("reef water")
+		o:       o,
+		speed:   s.SpeedFactor(),
+		density: s.PlantDensity(),
+		reef:    tank.Reef(s.Tank, o.Seed),
+		title:   fmt.Sprintf("Bitquarium pane %d", os.Getpid()), // unique, so the pane can find its own window
 	}
 	if ms := ebiten.AppendMonitors(nil); o.Monitor < len(ms) {
 		ebiten.SetMonitor(ms[o.Monitor])
@@ -101,7 +101,8 @@ func (g *game) place() {
 	}
 	g.mine, g.monitors = mine, all
 	g.pane, g.worldW = layout(all, mine)
-	g.bg = ebiten.NewImageFromImage(water(g.pane.w, g.pane.h, palette.Mat(g.water)))
+	t := tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x}, g.density)
+	g.bg = ebiten.NewImageFromImage(t.Render()) // one image while nothing in the scenery moves
 	if g.marker == nil {
 		g.marker = ebiten.NewImage(12, 6)
 		g.marker.Fill(palette.Mat(palette.ID("orange"))[palette.Base])
@@ -111,7 +112,11 @@ func (g *game) place() {
 
 func (g *game) Draw(screen *ebiten.Image) {
 	if !g.ready {
-		screen.Fill(palette.Mat(g.water)[palette.Deep])
+		water := palette.ID("fresh water")
+		if g.reef {
+			water = palette.ID("reef water")
+		}
+		screen.Fill(palette.Mat(water)[palette.Deep])
 		return
 	}
 	if g.tick/2 == g.drawn {

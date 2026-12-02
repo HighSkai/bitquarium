@@ -44,6 +44,9 @@ func Spline(ctrl []P, step float64) []P {
 
 // Tube rasterizes a tapered stroke through pts with cylinder shading: the side
 // facing the top-left light is lit, the far side falls into shade.
+//
+// Each segment only visits the pixels near it, so long strokes stay fast; a
+// pixel takes the nearest segment that covers it, as if every segment were checked.
 func Tube(c *Canvas, pts []P, mat uint8, depth int8) {
 	if len(pts) < 2 {
 		return
@@ -53,34 +56,45 @@ func Tube(c *Canvas, pts []P, mat uint8, depth int8) {
 		x0, y0 = math.Min(x0, p.X-p.R), math.Min(y0, p.Y-p.R)
 		x1, y1 = math.Max(x1, p.X+p.R), math.Max(y1, p.Y+p.R)
 	}
-	for y := int(math.Floor(y0)); y <= int(math.Ceil(y1)); y++ {
-		for x := int(math.Floor(x0)); x <= int(math.Ceil(x1)); x++ {
-			px, py := float64(x)+0.5, float64(y)+0.5
-			best, light := math.Inf(1), 0.0
-			for i := 0; i+1 < len(pts); i++ {
-				a, b := pts[i], pts[i+1]
-				dx, dy := b.X-a.X, b.Y-a.Y
-				ll := dx*dx + dy*dy
-				if ll == 0 {
-					continue
-				}
+	bx, by := int(math.Floor(x0)), int(math.Floor(y0))
+	bw, bh := int(math.Ceil(x1))-bx+1, int(math.Ceil(y1))-by+1
+	best, light := make([]float64, bw*bh), make([]float64, bw*bh)
+	for i := range best {
+		best[i] = math.Inf(1)
+	}
+	for i := 0; i+1 < len(pts); i++ {
+		a, b := pts[i], pts[i+1]
+		dx, dy := b.X-a.X, b.Y-a.Y
+		ll := dx*dx + dy*dy
+		if ll == 0 {
+			continue
+		}
+		seg := math.Sqrt(ll)
+		nx, ny := -dy/seg, dx/seg // right-hand normal
+		// how much this cross-section faces the light; a floor keeps strokes that run along the light from going flat
+		k := -(nx + ny) / math.Sqrt2 / 0.7071
+		if math.Abs(k) < 0.6 {
+			k = math.Copysign(0.6, k)
+		}
+		r := math.Max(a.R, b.R)
+		sx0, sx1 := max(bx, int(math.Floor(math.Min(a.X, b.X)-r))), min(bx+bw-1, int(math.Ceil(math.Max(a.X, b.X)+r)))
+		sy0, sy1 := max(by, int(math.Floor(math.Min(a.Y, b.Y)-r))), min(by+bh-1, int(math.Ceil(math.Max(a.Y, b.Y)+r)))
+		for y := sy0; y <= sy1; y++ {
+			for x := sx0; x <= sx1; x++ {
+				px, py := float64(x)+0.5, float64(y)+0.5
 				t := math.Max(0, math.Min(1, ((px-a.X)*dx+(py-a.Y)*dy)/ll))
-				qx, qy, r := a.X+t*dx, a.Y+t*dy, a.R+t*(b.R-a.R)
-				if d := math.Hypot(px-qx, py-qy) - r; d < best {
-					best = d
-					seg := math.Sqrt(ll)
-					nx, ny := -dy/seg, dx/seg // right-hand normal
-					// how much this cross-section faces the light; a floor keeps strokes that run along the light from going flat
-					k := -(nx + ny) / math.Sqrt2 / 0.7071
-					if math.Abs(k) < 0.6 {
-						k = math.Copysign(0.6, k)
-					}
-					light = ((px-qx)*nx + (py-qy)*ny) / r * k
+				qx, qy, rt := a.X+t*dx, a.Y+t*dy, a.R+t*(b.R-a.R)
+				j := (y-by)*bw + x - bx
+				if d := math.Hypot(px-qx, py-qy) - rt; d < best[j] {
+					best[j] = d
+					light[j] = ((px-qx)*nx + (py-qy)*ny) / rt * k
 				}
 			}
-			if best <= 0 {
-				c.Set(x, y, mat, Shade(light), depth)
-			}
+		}
+	}
+	for j, d := range best {
+		if d <= 0 {
+			c.Set(bx+j%bw, by+j/bw, mat, Shade(light[j]), depth)
 		}
 	}
 }

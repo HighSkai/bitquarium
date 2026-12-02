@@ -80,3 +80,14 @@ func (s Settings) SpeedFactor() float64 {
 	}
 	return 1
 }
+
+// PlantDensity scales how many plants and corals each screen gets.
+func (s Settings) PlantDensity() float64 {
+	switch s.Plants {
+	case "sparse":
+		return 0.5
+	case "dense":
+		return 1.6
+	}
+	return 1
+}

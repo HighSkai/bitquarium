@@ -88,8 +88,9 @@ func Composite(dst, src *Canvas) {
 	dst.Clipped = dst.Clipped || src.Clipped
 }
 
-// Crop returns the smallest canvas holding every filled pixel.
-func (c *Canvas) Crop() *Canvas {
+// Crop returns the smallest canvas holding every filled pixel, and where its
+// top-left corner was in c.
+func (c *Canvas) Crop() (*Canvas, int, int) {
 	x0, y0, x1, y1 := c.W, c.H, -1, -1
 	for y := 0; y < c.H; y++ {
 		for x := 0; x < c.W; x++ {
@@ -99,7 +100,7 @@ func (c *Canvas) Crop() *Canvas {
 		}
 	}
 	if x1 < 0 {
-		return New(0, 0)
+		return New(0, 0), 0, 0
 	}
 	out := New(x1-x0+1, y1-y0+1)
 	for y := y0; y <= y1; y++ {
@@ -109,7 +110,8 @@ func (c *Canvas) Crop() *Canvas {
 		copy(out.Mat[dst:dst+out.W], c.Mat[src:])
 		copy(out.Depth[dst:dst+out.W], c.Depth[src:])
 	}
-	return out
+	out.Clipped = c.Clipped
+	return out, x0, y0
 }
 
 // Template is a hand-drawn sprite of ramp slots. Mid repeats, so a sprite

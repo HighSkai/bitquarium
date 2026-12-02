@@ -110,6 +110,12 @@ var mats = []Material{
 	{"lava", R("#6B6566", "#4A4446", "#353032", "#262224", "#1B1819", "#121011")},
 	{"pumice", Shifted("#D8D0BC")},
 
+	// aquarium substrate and hardscape
+	{"sand", Shifted("#CDB68A")},
+	{"aquasoil", Shifted("#6B5442")},
+	{"seiryu", Shifted("#6E7781")},
+	{"driftwood", Shifted("#7A5638")},
+
 	// water, lightest slot at the surface
 	{"fresh water", Shifted("#2F7F7A")},
 	{"reef water", Shifted("#1E64B4")},

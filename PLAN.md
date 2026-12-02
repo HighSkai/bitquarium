@@ -272,7 +272,7 @@ Each milestone ends with something you can run.
 | # | Milestone | Done when |
 | :-: | --- | --- |
 | ✅ 1 | **Tray + empty panes.** Menu wired to settings, single instance, autostart, idle watcher, one pane per monitor showing the dithered water and a test square that crosses all screens. `Esc` closes everything. | Task Manager shows ~0% CPU and < 15 MB for the tray over 10 min. The square crosses monitors without a jump. `Esc` leaves no pane processes. The display still sleeps on its normal timer. |
-| 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
+| ✅ 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
 | 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
 | 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
 | 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
