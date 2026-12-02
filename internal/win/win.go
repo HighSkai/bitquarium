@@ -187,11 +187,17 @@ func OnEscape(fn func()) (stop func(), ok bool) {
 
 var openEvent, _ = windows.UTF16PtrFromString(`Local\BitquariumOpen`)
 
-// FirstInstance reports whether no other tray is running. The mutex lives as long as the process.
+// FirstInstance reports whether no other tray is running. The mutex lives as
+// long as the process. When another tray owns it, the handle is closed again,
+// or holding it would keep the mutex alive after that tray exits.
 func FirstInstance() bool {
 	name, _ := windows.UTF16PtrFromString(`Local\Bitquarium`)
-	_, err := windows.CreateMutex(nil, false, name)
-	return !errors.Is(err, windows.ERROR_ALREADY_EXISTS)
+	h, err := windows.CreateMutex(nil, false, name)
+	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		windows.CloseHandle(h)
+		return false
+	}
+	return true
 }
 
 // SignalOpen asks the running tray to open the aquarium.

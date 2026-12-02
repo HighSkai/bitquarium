@@ -257,6 +257,7 @@ The **Speed** setting scales movement, sway and bubbles.
 ```text
 cmd/bitquarium/        the tray exe
 cmd/bitquarium-scene/  the pane exe
+cmd/mkicon/            writes the .ico the release embeds in both exes
 internal/
   palette/ canvas/   copied from bitsai, plus aquatic materials
   win/               Win32 calls x/sys/windows lacks: idle time, monitors, Esc hotkey, job object, autostart
@@ -265,6 +266,7 @@ internal/
   sim/               fixed-step behavior for fish, bubbles and particles
   scene/             Ebitengine game for one pane of the world
   tray/              menu, idle watcher, pane launcher (job object), autostart
+  icon/              the tray and exe icon: a clownfish from the fish generator
   settings/          settings.json
   update/            GitHub Releases self-update
 ```
@@ -280,7 +282,7 @@ Each milestone ends with something you can run.
 | ✅ 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
 | ✅ 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
 | ✅ 5 | **Reef.** Live rock, corals, anemone, reef fish. Tank setting Random / Freshwater / Reef. | Reef contact sheets. Art lint covers both themes. |
-| 6 | **Ship it.** Generated `.ico`, `go-winres` manifest and version info, a GitHub Actions release on each `v*` tag, **Check for updates**. | Tagging `v0.1.0` produces a release, and an older build updates itself from the tray. |
+| ✅ 6 | **Ship it.** Generated `.ico`, `go-winres` manifest and version info, a GitHub Actions release on each `v*` tag, **Check for updates**. | Tagging `v0.1.0` produces a release, and an older build updates itself from the tray. |
 | 7 | **Extras, only if you want them.** Caustics, day/night colors that follow the clock, shareable tank codes (like bitsai's share codes). | — |
 
 ## Testing
@@ -296,17 +298,16 @@ These follow bitsai's approach:
 
 ## Updates
 
-**Check for updates** reads `api.github.com/repos/HighSkai/bitquarium/releases/latest` and compares that tag with the version
-built into the exe. If the release is newer, it:
+**Check for updates** reads `api.github.com/repos/HighSkai/bitquarium/releases/latest`. The first click only checks; if a newer
+release exists the menu item becomes **Install vX.Y.Z**, and a second click installs it:
 
-1. Downloads `bitquarium.exe`, `bitquarium-scene.exe` and `checksums.txt` from the release, and checks the SHA-256s.
-2. Closes any open panes.
-3. Replaces `bitquarium-scene.exe`, renames the running `bitquarium.exe` to `bitquarium.exe.old`
-   (Windows allows renaming a running exe), and writes the new one in its place.
-4. Starts the new exe, which deletes `.old`.
+1. Downloads `bitquarium.exe`, `bitquarium-scene.exe` and `checksums.txt`, and checks each exe's SHA-256. A bad or
+   incomplete download leaves the installed version untouched.
+2. Closes any open panes, moves the old exes aside to `.old` (Windows allows renaming a running exe), and puts the new ones in place.
+3. Starts the new tray with `--after-update`, which waits for the old one to exit, then deletes the `.old` files.
 
-This is about 80 lines with no updater library. The release workflow builds with
-`-ldflags "-H=windowsgui -s -w -X main.version=<tag>"` and uploads the exe and the checksums.
+A dev build is never offered an update. The release workflow (`.github/workflows/release.yml`) runs on each `v*` tag: tests,
+the icon and version resources (go-winres), `-X internal/update.Version=<tag>`, checksums, and the GitHub release.
 
 ## Left out on purpose
 

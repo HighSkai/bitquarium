@@ -6,3 +6,7 @@
 
 # art review contact sheets
 /sheet*.png
+
+# release build leftovers
+/bitquarium.ico
+*.syso

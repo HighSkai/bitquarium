@@ -1,0 +1,46 @@
+name: release
+
+# Tagging vX.Y.Z builds both exes with the icon and version in them and
+# publishes them, with their checksums, as a GitHub release. The tray's
+# "Check for updates" reads that release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          go run ./cmd/mkicon bitquarium.ico
+          for cmd in bitquarium bitquarium-scene; do
+            (cd "cmd/$cmd" && go run github.com/tc-hib/go-winres@v0.3.3 simply \
+              --icon ../../bitquarium.ico --manifest gui \
+              --product-name Bitquarium --file-description Bitquarium \
+              --product-version "${tag#v}" --file-version "${tag#v}" \
+              --original-filename "$cmd.exe" --copyright "Copyright (c) 2026 HighSkai")
+          done
+          mkdir -p dist
+          go build -trimpath -ldflags "-H=windowsgui -s -w -X github.com/HighSkai/bitquarium/internal/update.Version=$tag" \
+            -o dist/ ./cmd/bitquarium ./cmd/bitquarium-scene
+          cd dist && sha256sum bitquarium.exe bitquarium-scene.exe > checksums.txt
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/bitquarium.exe dist/bitquarium-scene.exe dist/checksums.txt \
+            --title "Bitquarium $GITHUB_REF_NAME" --generate-notes

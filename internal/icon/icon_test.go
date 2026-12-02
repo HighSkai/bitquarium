@@ -1,4 +1,4 @@
-package tray
+package icon
 
 import (
 	"image/png"
@@ -13,7 +13,7 @@ import (
 // Windows must accept the icon the way systray loads it, or the tray shows a blank slot.
 func TestIconLoadsInWindows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fish.ico")
-	if err := os.WriteFile(path, icon(), 0o644); err != nil {
+	if err := os.WriteFile(path, ICO(1, 2, 3, 16), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	const imageIcon, lrLoadFromFile, lrDefaultSize = 1, 0x10, 0x40
@@ -25,16 +25,21 @@ func TestIconLoadsInWindows(t *testing.T) {
 	}
 	if out := os.Getenv("BITQUARIUM_ICON"); out != "" { // write a big copy to look at
 		f, _ := os.Create(out)
-		png.Encode(f, scale(fishIcon(), 16))
+		png.Encode(f, Scale(Fish(), 16))
 		f.Close()
 	}
 }
 
-func TestFishIconFitsWithoutClipping(t *testing.T) {
-	img := fishIcon()
-	for x := range 16 {
-		if img.RGBAAt(x, 0).A != 0 || img.RGBAAt(x, 15).A != 0 {
-			t.Fatalf("fish touches the top or bottom edge at x=%d", x)
+func TestFishFillsTheIcon(t *testing.T) {
+	img, seen := Fish(), 0 // Fish panics if the fish doesn't fit
+	for y := range 16 {
+		for x := range 16 {
+			if img.RGBAAt(x, y).A != 0 {
+				seen++
+			}
 		}
+	}
+	if seen < 40 {
+		t.Fatalf("only %d pixels drawn; the fish is too small to read", seen)
 	}
 }

@@ -3,12 +3,14 @@
 package tray
 
 import (
+	"context"
 	"errors"
 	"log"
 	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -16,7 +18,9 @@ import (
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 
+	"github.com/HighSkai/bitquarium/internal/icon"
 	"github.com/HighSkai/bitquarium/internal/settings"
+	"github.com/HighSkai/bitquarium/internal/update"
 	"github.com/HighSkai/bitquarium/internal/win"
 )
 
@@ -25,17 +29,30 @@ type app struct {
 	s         settings.Settings
 	job       windows.Handle
 	log       *os.File
-	panes     int    // pane processes still running
-	reopen    bool   // start the aquarium again once the current panes have exited
-	resume    bool   // and keep the same tank when it does
-	stopEsc   func() // releases the global Esc hotkey
-	idleStamp uint32 // input time stamp of the idle spell that last opened the aquarium
+	panes     int             // pane processes still running
+	reopen    bool            // start the aquarium again once the current panes have exited
+	resume    bool            // and keep the same tank when it does
+	stopEsc   func()          // releases the global Esc hotkey
+	idleStamp uint32          // input time stamp of the idle spell that last opened the aquarium
+	pending   *update.Release // a newer release found by the last update check
 }
 
 func Run() {
-	if !win.FirstInstance() {
+	first := win.FirstInstance()
+	if !first && slices.Contains(os.Args[1:], "--after-update") {
+		for range 100 { // the old tray is still on its way out
+			time.Sleep(100 * time.Millisecond)
+			if first = win.FirstInstance(); first {
+				break
+			}
+		}
+	}
+	if !first {
 		win.SignalOpen() // launching the exe again opens the aquarium
 		return
+	}
+	if exe, err := os.Executable(); err == nil {
+		update.Cleanup(filepath.Dir(exe))
 	}
 	os.MkdirAll(settings.Dir(), 0o755)
 	logf, err := os.Create(filepath.Join(settings.Dir(), "bitquarium.log"))
@@ -43,7 +60,7 @@ func Run() {
 		log.SetOutput(logf)
 	}
 
-	s, first, err := settings.Load(settings.Path())
+	s, firstRun, err := settings.Load(settings.Path())
 	if err != nil {
 		log.Printf("settings: %v (using defaults)", err)
 	}
@@ -52,7 +69,7 @@ func Run() {
 		log.Fatalf("job object: %v", err)
 	}
 	a := &app{s: s, job: job, log: logf}
-	if first {
+	if firstRun {
 		if err := win.SetAutostart(true); err != nil {
 			log.Printf("autostart: %v", err)
 		}
@@ -70,7 +87,7 @@ type opt[T comparable] struct {
 }
 
 func (a *app) ready() {
-	systray.SetIcon(icon())
+	systray.SetIcon(icon.ICO(1, 2))
 	systray.SetTooltip("Bitquarium")
 	systray.SetOnTapped(a.open)
 
@@ -102,9 +119,50 @@ func (a *app) ready() {
 		}
 		setChecked(auto, on)
 	})
+	upd := systray.AddMenuItem("Check for updates ("+update.Version+")", "")
+	onClick(upd, func() { a.checkForUpdate(upd) })
 	onClick(systray.AddMenuItem("Quit", ""), systray.Quit)
 
 	go a.watchIdle()
+}
+
+// checkForUpdate looks for a newer release on the first click and installs
+// it on the next, so nothing is downloaded without asking.
+func (a *app) checkForUpdate(item *systray.MenuItem) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	item.Disable()
+	defer item.Enable()
+	if rel := a.pending; rel != nil {
+		item.SetTitle("Installing " + rel.Tag + "…")
+		a.closeAll()
+		exe, err := os.Executable()
+		if err == nil {
+			err = update.Apply(ctx, *rel, filepath.Dir(exe))
+		}
+		if err == nil {
+			err = exec.Command(exe, "--after-update").Start()
+		}
+		if err != nil {
+			log.Printf("update: %v", err)
+			item.SetTitle("Update failed; see the log")
+			return
+		}
+		systray.Quit() // the new tray takes over once this one has gone
+		return
+	}
+	item.SetTitle("Checking for updates…")
+	rel, err := update.Latest(ctx)
+	switch {
+	case err != nil:
+		log.Printf("update check: %v", err)
+		item.SetTitle("Couldn't check for updates")
+	case update.Newer(rel.Tag, update.Version):
+		a.pending = &rel
+		item.SetTitle("Install " + rel.Tag)
+	default:
+		item.SetTitle("Up to date (" + update.Version + ")")
+	}
 }
 
 // radio is a submenu of checkboxes where exactly one is ticked; picking one saves it to *cur.
