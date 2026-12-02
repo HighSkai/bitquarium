@@ -8,7 +8,24 @@ In the tray it uses no CPU and no GPU.
 
 Everything is generated from a seed in the same style as [bitsai](https://github.com/HighSkai/bitsai). There are no image files.
 
-**Status:** planning. See [PLAN.md](PLAN.md) for the design and milestones.
+**Status:** milestone 1 of 7. The tray, idle start and fullscreen panes work; the tank is still empty water with a test square.
+See [PLAN.md](PLAN.md) for the design and milestones.
+
+## Build and run
+
+Needs Go 1.26+ on Windows. Both exes must be in the same folder.
+
+```powershell
+go build -ldflags "-H=windowsgui" -o . ./cmd/...
+.\bitquarium.exe
+```
+
+Left-click the fish in the tray (under the `^` by the clock) to open the aquarium. Press `Esc` to close it.
+Right-click the fish for settings. Settings and a log are kept in `%APPDATA%\Bitquarium`.
+
+```powershell
+go test ./...
+```
 
 ## License
 

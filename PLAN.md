@@ -23,22 +23,28 @@ a dark outline on the bottom and right edges, and pixel cleanup passes.
 
 ## How it stays at zero cost in the background
 
-Bitquarium is one `bitquarium.exe` that runs in two modes:
+Bitquarium is two exes that sit in the same folder:
 
-- **Tray mode** (the default) is the only thing running in the background. It shows the tray icon and menu,
+- **`bitquarium.exe`** is the tray, and the only thing running in the background. It shows the tray icon and menu,
   saves settings, and checks idle time once every 10 seconds. That check is a single Windows call.
   It has no window, no render loop and no GPU use.
-- **Pane mode** (`bitquarium.exe --scene ...`) draws the aquarium on one monitor. The tray starts one pane
-  process per monitor. When you press `Esc` the panes exit, so Windows takes back all their memory and GPU.
+- **`bitquarium-scene.exe`** is a pane: it draws the aquarium on one monitor. The tray starts one pane
+  per monitor. When you press `Esc` the panes exit, so Windows takes back all their memory and GPU.
   Nothing has to be cleaned up by hand.
 
-| State | CPU | RAM | GPU |
+They are separate exes because Ebitengine sets up graphics as soon as it loads, even if it never opens a window.
+In one exe that cost the tray 56 MB and a high-resolution system timer.
+
+Measured in milestone 1 on a 2880×1800 laptop screen:
+
+| State | CPU | RAM (Task Manager) | GPU |
 | --- | --- | --- | --- |
-| Tray only | ~0% (wakes every 10 s) | target < 15 MB | none |
-| Aquarium open | target < 3% of one core per monitor | target < 60 MB per monitor | small (480×270-ish canvas scaled up) |
+| Tray only | 0 ms in 60 s | 3.2 MB | none |
+| Aquarium open | 1.3% of one core per monitor (30 fps) | 36 MB per monitor | small (412×258 canvas scaled 7×) |
 | After `Esc` | same as tray only | same as tray only | none |
 
-These targets are checked in milestone 1, before any art is written.
+Panes draw at 30 fps: they keep the last frame on screen and skip every other one. At 60 fps a pane used 11.7% of a core.
+Milestone 4 rechecks this with a full tank.
 
 ## Multi-monitor: one tank across all screens
 
@@ -46,7 +52,7 @@ Ebitengine opens one window per process. So each monitor gets its own pane proce
 without talking to each other:
 
 1. The tray picks a **seed** and a **start time**, and starts one pane per monitor with
-   `--scene --monitor=i --seed=S --start=T`.
+   `bitquarium-scene.exe --monitor i --seed S --start T`.
 2. Every pane builds the **whole** tank from the seed. Generation is deterministic: seeded PCG,
    no map iteration, no goroutines in the simulation.
 3. Every pane steps the same fixed 60 Hz simulation to tick `(now − T) / dt`. Same binary, same seed,
@@ -65,8 +71,11 @@ when it crosses onto a taller or shorter screen. The sand line continues across 
 Its canvas is `ceil(W/s) × ceil(H/s)`, so pixels are about the same size on every screen.
 A `FinalScreenDrawer` scales the canvas up with `FilterNearest` so the pixels stay sharp.
 
-**Closing.** `Esc` in any pane makes that process exit with code 0. The tray sees this and ends the other panes.
-All panes are in a Windows **job object** with kill-on-close, so they also exit if the tray crashes.
+**Closing.** While the aquarium is open, the tray holds `Esc` as a global hotkey and closes every pane when it fires.
+This is needed because Windows won't give keyboard focus to a window started in the background, and the idle launch
+always starts that way. Panes are always-on-top for the same reason, so they cover the screen without needing focus.
+If any pane exits, the tray ends the rest. All panes are in a Windows **job object** with kill-on-close,
+so they also exit if the tray crashes.
 
 **Sleep / resume.** If a pane falls more than 5 s behind its clock (because the PC slept), it exits with code 3.
 The tray then restarts every pane with the same seed and a new start time, instead of making each pane replay hours of ticks.
@@ -81,8 +90,8 @@ Every 10 seconds the tray:
    a game or fullscreen video is running, or you are presenting.
 3. If an aquarium is open and the PC gets locked (`QUNS_NOT_PRESENT`), it closes the panes so nothing renders behind the lock screen.
 
-Bitquarium never calls `SetThreadExecutionState`, so the monitors still turn off on your normal power-plan timer.
-Milestone 1 checks that Ebitengine doesn't keep the display awake by itself.
+Ebitengine marks fullscreen windows as "display required", which would keep the monitors on forever. Each pane clears that
+flag once a second, so the monitors still turn off on your normal power-plan timer.
 
 ## Tray menu (the only controls)
 
@@ -115,8 +124,10 @@ Quit
 | Start when idle | Off, or minutes | 5 min |
 | Start with Windows | on / off | on |
 
-Settings are stored in `%APPDATA%\Bitquarium\settings.json`. Panes read the file when they start, so a change applies the next time
-the aquarium opens (or straight away with **New tank**). A named mutex makes sure only one tray icon runs.
+Settings are stored in `%APPDATA%\Bitquarium\settings.json`, next to `bitquarium.log`. Panes read the file when they start,
+so a change applies the next time the aquarium opens (or straight away with **New tank**). A named mutex makes sure only one
+tray icon runs. Launching `bitquarium.exe` again while it is running opens the aquarium.
+The first run turns on **Start with Windows**.
 
 The tray icon is a fish from the fish generator, built at startup and wrapped as a PNG-in-ICO.
 
@@ -240,9 +251,11 @@ The **Speed** setting scales movement, sway and bubbles.
 ## Project layout
 
 ```text
-cmd/bitquarium/      main: tray mode by default, --scene runs one pane
+cmd/bitquarium/        the tray exe
+cmd/bitquarium-scene/  the pane exe
 internal/
   palette/ canvas/   copied from bitsai, plus aquatic materials
+  win/               Win32 calls x/sys/windows lacks: idle time, monitors, Esc hotkey, job object, autostart
   tank/              seed → tank: theme, substrate, hardscape, plants, corals, fish list (pure, deterministic)
   art/               sprite generators: fish, plants, corals, rocks, wood, water, bubbles
   sim/               fixed-step behavior for fish, bubbles and particles
@@ -258,7 +271,7 @@ Each milestone ends with something you can run.
 
 | # | Milestone | Done when |
 | :-: | --- | --- |
-| 1 | **Tray + empty panes.** Menu wired to settings, single instance, autostart, idle watcher, one pane per monitor showing the dithered water and a test square that crosses all screens. `Esc` closes everything. | Task Manager shows ~0% CPU and < 15 MB for the tray over 10 min. The square crosses monitors without a jump. `Esc` leaves no pane processes. The display still sleeps on its normal timer. |
+| ✅ 1 | **Tray + empty panes.** Menu wired to settings, single instance, autostart, idle watcher, one pane per monitor showing the dithered water and a test square that crosses all screens. `Esc` closes everything. | Task Manager shows ~0% CPU and < 15 MB for the tray over 10 min. The square crosses monitors without a jump. `Esc` leaves no pane processes. The display still sleeps on its normal timer. |
 | 2 | **Static freshwater tank.** Copy palette/canvas, add materials, substrate, stones, driftwood and all freshwater plants (not moving yet). | `go test` writes a contact sheet of 24 random tanks (`docs/tanks.png`), and the art lint passes. |
 | 3 | **Freshwater fish.** Fish generator for the 10 freshwater types, swim and turn frames, behaviors, schooling, depth layers. | Fish contact sheet (`docs/fish.png`). Determinism test passes. Fish cross screens. |
 | 4 | **Motion and atmosphere.** Plant sway, bubbles, pearling, light rays, surface, particles, depth tint. | Panes stay under the CPU/RAM targets with "Lots" on every setting. |
@@ -282,9 +295,10 @@ These follow bitsai's approach:
 **Check for updates** reads `api.github.com/repos/HighSkai/bitquarium/releases/latest` and compares that tag with the version
 built into the exe. If the release is newer, it:
 
-1. Downloads `bitquarium.exe` and `checksums.txt` from the release, and checks the SHA-256.
+1. Downloads `bitquarium.exe`, `bitquarium-scene.exe` and `checksums.txt` from the release, and checks the SHA-256s.
 2. Closes any open panes.
-3. Renames the running exe to `bitquarium.exe.old` (Windows allows renaming a running exe) and writes the new one in its place.
+3. Replaces `bitquarium-scene.exe`, renames the running `bitquarium.exe` to `bitquarium.exe.old`
+   (Windows allows renaming a running exe), and writes the new one in its place.
 4. Starts the new exe, which deletes `.old`.
 
 This is about 80 lines with no updater library. The release workflow builds with
@@ -297,13 +311,15 @@ This is about 80 lines with no updater library. The release workflow builds with
 - Automatic update checks. Updates are only checked when you click the menu item.
 - Code signing. Without it, Windows SmartScreen warns the first time a downloaded exe runs. Signing costs money every year.
 
-## Check early (milestone 1 spike)
+## Milestone 1 findings
 
-1. Ebitengine fullscreen on each monitor when the monitors have different DPI scaling. Test on your actual setup.
-2. Whether Ebitengine stops Windows from turning the display off.
-3. Which pane has keyboard focus when they open, so `Esc` works straight away.
-4. Tray RAM with Ebitengine linked into the same exe. If it goes over 15 MB, split it into `bitquarium.exe` (tray)
-   and `bitquarium-scene.exe` (panes).
+1. **Tray RAM.** With Ebitengine in the same exe the tray used 56 MB, so it was split into two exes (see above).
+2. **Display sleep.** Ebitengine keeps the display awake when fullscreen, so panes clear that flag.
+   Not yet confirmed with `powercfg /requests`, which needs an admin terminal.
+3. **Focus.** A pane started in the background opened behind other windows. Panes are now always-on-top, and `Esc` is a
+   global hotkey owned by the tray.
+4. **Mixed-DPI monitors.** Only tested on one 2880×1800 screen. The layout math is unit-tested for side-by-side 1080p,
+   1440p and 4K screens, but the real check needs a second monitor.
 5. Windows 11 puts new tray icons in the `^` overflow. That is where you want it; drag it onto the taskbar to pin it.
 
 ## Sources

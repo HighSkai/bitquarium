@@ -1,0 +1,250 @@
+// Package tray is the part that always runs: the tray icon and menu, the idle
+// watcher, and the pane processes it starts and stops.
+package tray
+
+import (
+	"log"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"fyne.io/systray"
+	"golang.org/x/sys/windows"
+
+	"github.com/HighSkai/bitquarium/internal/settings"
+	"github.com/HighSkai/bitquarium/internal/win"
+)
+
+type app struct {
+	mu        sync.Mutex
+	s         settings.Settings
+	job       windows.Handle
+	log       *os.File
+	panes     int    // pane processes still running
+	reopen    bool   // start a new tank once the current panes have exited
+	stopEsc   func() // releases the global Esc hotkey
+	idleStamp uint32 // input time stamp of the idle spell that last opened the aquarium
+}
+
+func Run() {
+	if !win.FirstInstance() {
+		win.SignalOpen() // launching the exe again opens the aquarium
+		return
+	}
+	os.MkdirAll(settings.Dir(), 0o755)
+	logf, err := os.Create(filepath.Join(settings.Dir(), "bitquarium.log"))
+	if err == nil {
+		log.SetOutput(logf)
+	}
+
+	s, first, err := settings.Load(settings.Path())
+	if err != nil {
+		log.Printf("settings: %v (using defaults)", err)
+	}
+	job, err := win.KillOnCloseJob()
+	if err != nil {
+		log.Fatalf("job object: %v", err)
+	}
+	a := &app{s: s, job: job, log: logf}
+	if first {
+		if err := win.SetAutostart(true); err != nil {
+			log.Printf("autostart: %v", err)
+		}
+		a.save()
+	}
+	if err := win.OnOpenSignal(a.open); err != nil {
+		log.Printf("open signal: %v", err)
+	}
+	systray.Run(a.ready, nil) // when this returns the process exits, the job closes and any panes die with it
+}
+
+type opt[T comparable] struct {
+	label string
+	val   T
+}
+
+func (a *app) ready() {
+	systray.SetIcon(icon())
+	systray.SetTooltip("Bitquarium")
+	systray.SetOnTapped(a.open)
+
+	onClick(systray.AddMenuItem("Open aquarium", ""), a.open)
+	onClick(systray.AddMenuItem("New tank", "Make a new tank"), a.newTank)
+	systray.AddSeparator()
+	radio(a, "Tank", []opt[string]{{"Random", "random"}, {"Freshwater", "fresh"}, {"Reef", "reef"}}, &a.s.Tank)
+	radio(a, "Fish", []opt[string]{{"Few", "few"}, {"Some", "some"}, {"Lots", "lots"}}, &a.s.Fish)
+	radio(a, "Plants & coral", []opt[string]{{"Sparse", "sparse"}, {"Normal", "normal"}, {"Dense", "dense"}}, &a.s.Plants)
+	radio(a, "Bubbles", []opt[string]{{"Off", "off"}, {"Some", "some"}, {"Lots", "lots"}}, &a.s.Bubbles)
+	radio(a, "Speed", []opt[string]{{"Slow", "slow"}, {"Normal", "normal"}, {"Fast", "fast"}}, &a.s.Speed)
+	radio(a, "Start when idle", []opt[int]{{"Off", 0}, {"1 min", 1}, {"2 min", 2}, {"5 min", 5}, {"10 min", 10}, {"15 min", 15}, {"30 min", 30}}, &a.s.IdleMinutes)
+	radio(a, "Screens", []opt[string]{{"All screens", "all"}, {"Main screen only", "main"}}, &a.s.Screens)
+	keep := systray.AddMenuItemCheckbox("Keep this tank", "Show the same tank every time", a.s.KeepTank)
+	onClick(keep, func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.s.KeepTank = !a.s.KeepTank
+		setChecked(keep, a.s.KeepTank)
+		a.save()
+	})
+	systray.AddSeparator()
+	auto := systray.AddMenuItemCheckbox("Start with Windows", "", win.Autostart())
+	onClick(auto, func() {
+		on := !auto.Checked()
+		if err := win.SetAutostart(on); err != nil {
+			log.Printf("autostart: %v", err)
+			return
+		}
+		setChecked(auto, on)
+	})
+	onClick(systray.AddMenuItem("Quit", ""), systray.Quit)
+
+	go a.watchIdle()
+}
+
+// radio is a submenu of checkboxes where exactly one is ticked; picking one saves it to *cur.
+func radio[T comparable](a *app, title string, opts []opt[T], cur *T) {
+	parent := systray.AddMenuItem(title, "")
+	items := make([]*systray.MenuItem, len(opts))
+	for i, o := range opts {
+		items[i] = parent.AddSubMenuItemCheckbox(o.label, "", o.val == *cur)
+	}
+	for i, it := range items {
+		onClick(it, func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			*cur = opts[i].val
+			a.save()
+			for j, other := range items {
+				setChecked(other, j == i)
+			}
+		})
+	}
+}
+
+func onClick(it *systray.MenuItem, fn func()) {
+	go func() {
+		for range it.ClickedCh {
+			fn()
+		}
+	}()
+}
+
+func setChecked(it *systray.MenuItem, on bool) {
+	if on {
+		it.Check()
+	} else {
+		it.Uncheck()
+	}
+}
+
+// save writes the settings; the caller holds a.mu.
+func (a *app) save() {
+	if err := a.s.Save(settings.Path()); err != nil {
+		log.Printf("save settings: %v", err)
+	}
+}
+
+// open starts one pane per monitor, all sharing a seed and a start time so they show one tank.
+func (a *app) open() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.panes > 0 {
+		return
+	}
+	if !a.s.KeepTank || a.s.Seed == 0 {
+		a.s.Seed = rand.Uint64()
+		a.save()
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		log.Printf("open: %v", err)
+		return
+	}
+	exe = filepath.Join(filepath.Dir(exe), "bitquarium-scene.exe")
+	n := 1
+	if a.s.Screens != "main" {
+		n = max(1, win.MonitorCount())
+	}
+	seed, start := strconv.FormatUint(a.s.Seed, 10), strconv.FormatInt(time.Now().UnixNano(), 10)
+	for i := range n {
+		cmd := exec.Command(exe, "--monitor", strconv.Itoa(i), "--seed", seed, "--start", start, "--screens", a.s.Screens)
+		if a.log != nil {
+			cmd.Stderr = a.log
+		}
+		if err := cmd.Start(); err != nil {
+			log.Printf("pane %d: %v", i, err)
+			continue
+		}
+		if err := win.AddToJob(a.job, cmd.Process.Pid); err != nil {
+			log.Printf("pane %d job: %v", i, err)
+		}
+		a.panes++
+		go a.wait(cmd)
+	}
+	if a.panes > 0 {
+		var ok bool
+		if a.stopEsc, ok = win.OnEscape(a.closeAll); !ok {
+			log.Print("Esc hotkey is taken by another app; Esc only works in a focused pane")
+		}
+	}
+}
+
+// wait treats any pane exiting (Esc or a crash) as the end of the aquarium.
+func (a *app) wait(cmd *exec.Cmd) {
+	if err := cmd.Wait(); err != nil {
+		log.Printf("pane exited: %v", err)
+	}
+	a.closeAll()
+	a.mu.Lock()
+	a.panes--
+	reopen := a.panes == 0 && a.reopen
+	if a.panes == 0 {
+		a.stopEsc()
+		a.reopen = false
+	}
+	a.mu.Unlock()
+	if reopen {
+		a.open()
+	}
+}
+
+func (a *app) closeAll() { windows.TerminateJobObject(a.job, 0) }
+
+func (a *app) newTank() {
+	a.mu.Lock()
+	a.s.Seed = rand.Uint64()
+	a.save()
+	running := a.panes > 0
+	a.reopen = running
+	a.mu.Unlock()
+	if running {
+		a.closeAll()
+	} else {
+		a.open()
+	}
+}
+
+// watchIdle is the only background work: one look at the idle clock every 10 seconds.
+func (a *app) watchIdle() {
+	for range time.Tick(10 * time.Second) {
+		idle, stamp := win.Idle()
+		st := win.NotificationState()
+		a.mu.Lock()
+		open, mins, last := a.panes > 0, a.s.IdleMinutes, a.idleStamp
+		a.mu.Unlock()
+		switch {
+		case open && st == win.QunsNotPresent:
+			a.closeAll() // the PC locked: don't keep drawing behind the lock screen
+		case !open && mins > 0 && idle >= time.Duration(mins)*time.Minute && stamp != last &&
+			(st == win.QunsAcceptsNotifications || st == win.QunsQuietTime): // not during games, fullscreen video or presentations
+			a.mu.Lock()
+			a.idleStamp = stamp // once per idle spell, so a crashing pane can't relaunch in a loop
+			a.mu.Unlock()
+			a.open()
+		}
+	}
+}
