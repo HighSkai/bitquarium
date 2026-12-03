@@ -32,7 +32,7 @@ func newJellies(seed uint64, t *tank.Tank) []*jelly {
 	for range n {
 		glow := palette.ID([]string{"glow cyan", "glow green"}[r.IntN(2)])
 		frames := art.Jelly(r, 6+r.Float64()*6, art.Pick(r, "jelly"), glow)
-		j := &jelly{x: r.Float64() * float64(t.W), vx: (r.Float64() - 0.5) * 2, t: r.Float64() * 3, period: 2.5 + r.Float64()*1.5,
+		j := &jelly{x: r.Float64() * float64(t.W), vx: (r.Float64() - 0.5) * 0.6, t: r.Float64() * 5, period: 4 + r.Float64()*2,
 			w: float64(t.W), top: 10, low: float64(t.H) * 0.65}
 		j.y = j.top + r.Float64()*(j.low-j.top)
 		for i, s := range frames {
@@ -44,14 +44,14 @@ func newJellies(seed uint64, t *tank.Tank) []*jelly {
 	return out
 }
 
-func (j *jelly) squeezing() bool { return math.Mod(j.t, j.period) < 0.35 }
+func (j *jelly) squeezing() bool { return math.Mod(j.t, j.period) < 0.7 }
 
 func (j *jelly) update(dt float64) {
 	j.t += dt
 	if j.squeezing() {
-		j.vy -= 30 * dt
+		j.vy -= 4 * dt
 	}
-	j.vy = max(-8, min(3, j.vy+4*dt)) // sinking slowly between pulses
+	j.vy = max(-2, min(0.8, j.vy+0.6*dt)) // a slow lift each pulse, sinking gently between
 	j.y += j.vy * dt
 	if j.y < j.top || j.y > j.low {
 		j.y, j.vy = max(j.top, min(j.low, j.y)), -j.vy*0.5

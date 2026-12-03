@@ -146,7 +146,7 @@ func (g *game) Update() error {
 	}
 	target := g.clock()
 	if g.caughtUp && target-g.world.Tick > 5*sim.TPS {
-		return ErrResync
+		return fmt.Errorf("%w by %.1f s", ErrResync, float64(target-g.world.Tick)/sim.TPS)
 	}
 	for steps := 0; g.world.Tick < target && steps < 4*sim.TPS; steps++ { // a big catch-up is spread over a few frames
 		g.world.Step()

@@ -25,6 +25,7 @@ func main() {
 	}
 	err := scene.Run(scene.Options{Monitor: *monitor, Seed: *seed, Start: *start, MainOnly: *screens == "main"})
 	if errors.Is(err, scene.ErrResync) {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(3) // the tray restarts the aquarium on the same tank
 	}
 	if err != nil {
