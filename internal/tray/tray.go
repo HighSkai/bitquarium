@@ -55,7 +55,13 @@ func Run() {
 		update.Cleanup(filepath.Dir(exe))
 	}
 	os.MkdirAll(settings.Dir(), 0o755)
-	logf, err := os.Create(filepath.Join(settings.Dir(), "bitquarium.log"))
+	// The log is kept across restarts, so a pane's report survives the tray
+	// being restarted; it starts over once it passes 256 KB.
+	logPath := filepath.Join(settings.Dir(), "bitquarium.log")
+	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 256<<10 {
+		os.Remove(logPath)
+	}
+	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err == nil {
 		log.SetOutput(logf)
 	}

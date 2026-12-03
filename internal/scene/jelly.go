@@ -11,14 +11,20 @@ import (
 	"github.com/HighSkai/bitquarium/internal/tank"
 )
 
-// jelly is a jellyfish drifting in the deep: a quick squeeze of the bell
-// lifts it, then it sinks slowly until the next one. Jellies stay on their
-// own screen.
+// jelly is a jellyfish in the deep, swimming the way a moon jelly does: a
+// bout of bell beats carries it up and a little to one side, each beat a
+// push it glides on from; then it rests, bell slack, and sinks until it
+// swims again. Jellies stay on their own screen, turning back at its edges.
 type jelly struct {
 	frames       [2]*ebiten.Image // relaxed, squeezed
 	rootX, rootY int
+	r            *rand.Rand
 	x, y, vx, vy float64
-	t, period    float64 // seconds into the pulse cycle, and its length
+	drift        float64 // the slow current it rides sideways, px/s
+	swimming     bool
+	goal         float64 // the height a swim rises to, or a rest sinks to
+	tilt         float64 // radians off straight up that it swims
+	t, period    float64 // seconds into the beat, and how long a beat is
 	w, top, low  float64
 }
 
@@ -32,9 +38,11 @@ func newJellies(seed uint64, t *tank.Tank) []*jelly {
 	for range n {
 		glow := palette.ID([]string{"glow cyan", "glow green"}[r.IntN(2)])
 		frames := art.Jelly(r, 6+r.Float64()*6, art.Pick(r, "jelly"), glow)
-		j := &jelly{x: r.Float64() * float64(t.W), vx: (r.Float64() - 0.5) * 0.6, t: r.Float64() * 5, period: 4 + r.Float64()*2,
+		j := &jelly{r: r, x: r.Float64() * float64(t.W), t: r.Float64(), period: 1.6 + r.Float64(),
 			w: float64(t.W), top: 10, low: float64(t.H) * 0.65}
 		j.y = j.top + r.Float64()*(j.low-j.top)
+		j.drift = (0.4 + r.Float64()*0.8) * float64(sign(r))
+		j.goal = j.y // so its first update starts a swim
 		for i, s := range frames {
 			j.frames[i] = ebiten.NewImageFromImage(s.Image(t.Fog(), tank.Murk(t.Theme)*0.8))
 			j.rootX, j.rootY = s.RootX, s.RootY
@@ -44,20 +52,32 @@ func newJellies(seed uint64, t *tank.Tank) []*jelly {
 	return out
 }
 
-func (j *jelly) squeezing() bool { return math.Mod(j.t, j.period) < 0.7 }
+func (j *jelly) squeezing() bool { return j.swimming && j.t < 0.45 }
 
 func (j *jelly) update(dt float64) {
-	j.t += dt
+	j.t = math.Mod(j.t+dt, j.period)
+	switch {
+	case j.swimming && j.y <= j.goal: // risen far enough: rest and sink a while
+		j.swimming, j.goal = false, min(j.low, j.y+30+j.r.Float64()*70)
+	case !j.swimming && j.y >= j.goal: // sunk far enough: swim up again, leaning a new way
+		j.swimming, j.goal = true, max(j.top, j.y-40-j.r.Float64()*90)
+		j.tilt = (j.r.Float64() - 0.5) * 1.4
+		if j.x < 40 || j.x > j.w-40 {
+			j.tilt = math.Copysign(j.tilt, j.w/2-j.x) // away from the edge
+		}
+	}
 	if j.squeezing() {
-		j.vy -= 4 * dt
+		j.vx += math.Sin(j.tilt) * 30 * dt
+		j.vy -= math.Cos(j.tilt) * 30 * dt
 	}
-	j.vy = max(-2, min(0.8, j.vy+0.6*dt)) // a slow lift each pulse, sinking gently between
-	j.y += j.vy * dt
-	if j.y < j.top || j.y > j.low {
-		j.y, j.vy = max(j.top, min(j.low, j.y)), -j.vy*0.5
+	drag := math.Exp(-1.5 * dt) // the water slows it to a glide between beats
+	j.vx *= drag
+	j.vy = j.vy*drag + 2.5*dt // and it sinks when it isn't beating
+	j.x += (j.vx + j.drift) * dt
+	if j.x < 0 || j.x > j.w {
+		j.x, j.vx, j.tilt, j.drift = max(0, min(j.w, j.x)), -j.vx, -j.tilt, -j.drift
 	}
-	span := j.w + 20 // drifting off one side brings it back on the other, 10 px past each edge
-	j.x = math.Mod(j.x+10+j.vx*dt+span, span) - 10
+	j.y = max(j.top, min(j.low, j.y+j.vy*dt))
 }
 
 func (j *jelly) draw(screen *ebiten.Image) {

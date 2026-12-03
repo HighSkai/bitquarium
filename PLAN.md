@@ -182,7 +182,7 @@ The **twilight zone** and **deep sea** sit below the surface, so they have no sk
 are faint in the twilight zone and gone in the deep. Every sprite fades toward the water by a "murk" that grows with depth
 (0.2 twilight, 0.45 deep), and fish in the back layer nearly disappear in the deep. Materials whose names start with
 `glow` (photophores, lures, jellyfish rims, sea-pen tips) skip the fade, so living light stays bright. Specks sink as marine
-snow, some of them twinkling. Jellyfish drift and pulse on each screen; a field of vents (one or two tall chimneys among short
+snow, some of them twinkling. Jellyfish swim up in bouts of bell beats, rest and sink, and ride a slow current on each screen; a field of vents (one or two tall chimneys among short
 ones, their feet in rubble) puffs smoke.
 
 ## Reference species
@@ -370,11 +370,15 @@ the icon and version resources (go-winres), `-X internal/update.Version=<tag>`, 
 2. **Display sleep.** Ebitengine keeps the display awake when fullscreen, so panes clear that flag.
    Not yet confirmed with `powercfg /requests`, which needs an admin terminal.
 3. **Focus.** A pane started in the background opened behind other windows. Panes are now always-on-top, and `Esc` is a
-   global hotkey owned by the tray. Panes also open unfocused, and a pane whose loop stalls in its first 30 s exits
-   so the tray reopens the same tank (for the reports of a tank frozen on opening, never reproduced here).
+   global hotkey owned by the tray. Panes also open unfocused.
 4. **Mixed-DPI monitors.** Only tested on one 2880×1800 screen. The layout math is unit-tested for side-by-side 1080p,
    1440p and 4K screens, but the real check needs a second monitor.
 5. Windows 11 puts new tray icons in the `^` overflow. That is where you want it; drag it onto the taskbar to pin it.
+6. **Frozen on opening, and a crash.** On an AMD Radeon 780M laptop a tank now and then froze as it opened, and once the
+   PC blue-screened (0x133) inside Windows' vsync hardware-flip-queue handling, right after a test pane closed. Panes now
+   ask for a transparent screen, so Windows composes them like any window (and Ebitengine uses OpenGL) instead of
+   flipping a full-screen DirectX swap chain to the display. As a safety net, a pane whose loop or drawing stalls in its
+   first 30 s exits and the tray reopens the same tank, and each pane logs how its first 10 s went.
 
 ## Sources
 

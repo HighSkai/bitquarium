@@ -46,6 +46,7 @@ type game struct {
 	title     string
 	updates   int
 	beat      atomic.Int64 // when the loop last ran, in Unix ns, for watch
+	frames    atomic.Int64 // frames actually drawn, for watch
 	caughtUp  bool         // the world has reached the clock once; after that, a big gap means sleep
 	drawnTick int64
 
@@ -135,7 +136,12 @@ func Run(o Options) error {
 	g.beat.Store(time.Now().UnixNano())
 	go g.watch()
 	// Single thread, so Update runs on the window's thread, where AllowDisplaySleep has to be called.
-	return ebiten.RunGameWithOptions(g, &ebiten.RunGameOptions{SingleThread: true})
+	// A transparent screen has Windows compose the aquarium like any other window
+	// (and Ebitengine draw it with OpenGL), instead of flipping a full-screen
+	// DirectX swap chain straight to the display: on an AMD laptop that flip path
+	// crashed the PC, and is the likely cause of panes freezing as they open.
+	// Everything drawn is opaque, so nothing behind shows through.
+	return ebiten.RunGameWithOptions(g, &ebiten.RunGameOptions{SingleThread: true, ScreenTransparent: true})
 }
 
 func (g *game) Update() error {
@@ -195,16 +201,27 @@ func (g *game) Update() error {
 // and the tank isn't so deep that bubbles would look out of place.
 func (g *game) bubbles() bool { return g.s.Bubbles != "off" && !tank.Deep(g.theme) }
 
-// watch ends the pane if its loop stalls in its first half minute, where a
-// fresh window has now and then frozen for good. Exiting as for ErrResync has
-// the tray reopen the same tank. It terminates rather than exits, since a
-// stuck graphics call could hang the usual shutdown too.
+// watch ends the pane if, in its first half minute, its loop stalls or it
+// stops drawing new frames, as fresh windows have now and then frozen for
+// good. Exiting as for ErrResync has the tray reopen the same tank. It
+// terminates rather than exits, since a stuck graphics call could hang the
+// usual shutdown too. It also logs how the first 10 s went, so a freeze that
+// slips past it (the loop and drawing fine, the display not) shows as such.
 func (g *game) watch() {
-	for range 30 {
+	last, changed := int64(-1), time.Now()
+	for i := 1; i <= 30; i++ {
 		time.Sleep(time.Second)
-		if stall := time.Since(time.Unix(0, g.beat.Load())); stall > 5*time.Second {
-			fmt.Fprintf(os.Stderr, "pane froze for %.0f s on opening; reopening\n", stall.Seconds())
+		f := g.frames.Load()
+		if f != last {
+			last, changed = f, time.Now()
+		}
+		idle := time.Since(time.Unix(0, g.beat.Load()))
+		if idle > 6*time.Second || time.Since(changed) > 6*time.Second {
+			fmt.Fprintf(os.Stderr, "pane %d froze on opening (loop idle %.0f s, %d frames drawn); reopening\n", g.o.Monitor, idle.Seconds(), f)
 			win.Kill(3)
+		}
+		if i == 10 {
+			fmt.Fprintf(os.Stderr, "pane %d: %s tank, %d frames drawn in its first 10 s\n", g.o.Monitor, g.theme, f)
 		}
 	}
 }
@@ -289,6 +306,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 		return // 30 fps is plenty for slow fish, and halves the work
 	}
 	g.drawnTick = g.world.Tick / 2
+	g.frames.Add(1)
 	secs := float64(g.world.Tick) / sim.TPS
 	t := secs * g.s.SpeedFactor()
 	screen.DrawImage(g.bg, nil)
