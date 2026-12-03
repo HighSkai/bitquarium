@@ -14,6 +14,7 @@ var swayPerPixel = map[string]float64{
 	"vallisneria": 0.03, "stem": 0.02, "sword": 0.014, "crypt": 0.012,
 	"fern": 0.02, "anubias": 0.008, "bacopa": 0.015, "hairgrass": 0.05,
 	"seafan": 0.022, "toadstool": 0.01, "anemone": 0.05, "caulerpa": 0.028,
+	"seapen": 0.02, "blackcoral": 0.015, "tubeworms": 0.03,
 }
 
 // lean shifts each row of img sideways by up to amp pixels times bend (−1…1),

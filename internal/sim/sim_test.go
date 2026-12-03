@@ -4,7 +4,7 @@ import "testing"
 
 // Every pane steps its own copy of the world; they only agree if stepping is exact.
 func TestSameSeedSameFish(t *testing.T) {
-	a, b := New(42, false, 1400, 3, 10, 1, 0), New(42, false, 1400, 3, 10, 1, 0)
+	a, b := New(42, "fresh", 1400, 3, 10, 1, 0), New(42, "fresh", 1400, 3, 10, 1, 0)
 	for range 10_000 {
 		a.Step()
 		b.Step()
@@ -19,7 +19,7 @@ func TestSameSeedSameFish(t *testing.T) {
 
 func TestFishStayInTheTank(t *testing.T) {
 	for seed := range uint64(30) {
-		w := New(seed, seed%2 == 1, 480, 1, []int{5, 10, 20}[seed%3], 1.5, 200)
+		w := New(seed, []string{"fresh", "reef", "twilight", "deep"}[seed%4], 480, 1, []int{5, 10, 20}[seed%3], 1.5, 200)
 		if len(w.Fish) == 0 {
 			t.Fatalf("seed %d: no fish", seed)
 		}
@@ -46,7 +46,7 @@ func TestFishCountFollowsTheSetting(t *testing.T) {
 		screens  int
 		min, max int
 	}{{"few", 1, 4, 9}, {"some", 1, 9, 15}, {"lots", 2, 39, 47}} {
-		n := len(New(7, false, 480*float64(c.screens), c.screens, PerScreen(c.setting), 1, 0).Fish)
+		n := len(New(7, "fresh", 480*float64(c.screens), c.screens, PerScreen(c.setting), 1, 0).Fish)
 		if n < c.min || n > c.max {
 			t.Errorf("%s on %d screens: %d fish, want %d–%d", c.setting, c.screens, n, c.min, c.max)
 		}
@@ -61,7 +61,7 @@ func abs(v float64) float64 {
 }
 
 func TestClownfishStayHome(t *testing.T) {
-	w := New(3, true, 1400, 3, 10, 1, 900)
+	w := New(3, "reef", 1400, 3, 10, 1, 900)
 	g := w.Groups[0]
 	if g.Genome.Name != "clownfish" {
 		t.Fatalf("first reef group is %s, want the clownfish", g.Genome.Name)

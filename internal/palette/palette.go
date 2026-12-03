@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"strings"
 )
 
 // Ramp slots. Templates and generators paint with these, never with raw colors.
@@ -130,9 +131,18 @@ var mats = []Material{
 	{"sky", Shifted("#5FAEE3")},
 	{"cloud", R("#FFFFFF", "#F4F8FC", "#E2EBF5", "#C9D6E6", "#A9BBD3", "#8A9DB8")},
 
+	// the deep: silt, basalt, and light made by living things
+	{"silt", Shifted("#6B6470")},
+	{"abyss silt", Shifted("#3E3A48")},
+	{"basalt", Shifted("#4A4A56")},
+	{"glow cyan", R("#FFFFFF", "#C8FFFF", "#7AF2FF", "#36CDE6", "#1A8FB0", "#0E5070")},
+	{"glow green", R("#FFFFFF", "#D8FFC8", "#9CF27A", "#5ED03A", "#2E9A1E", "#175A10")},
+
 	// water, lightest slot at the surface
 	{"fresh water", Shifted("#2F7F7A")},
 	{"reef water", Shifted("#1E64B4")},
+	{"twilight water", R("#4A78B4", "#3A64A0", "#2D518A", "#223F72", "#192F5A", "#0F1E3E")},
+	{"abyss water", R("#1F3458", "#172846", "#111E37", "#0C162A", "#08101F", "#040810")},
 }
 
 // Names lists every material, for tests that check them all.
@@ -155,6 +165,10 @@ func ID(name string) uint8 {
 }
 
 func Mat(id uint8) *Ramp { return &mats[id].Ramp }
+
+// Glow reports whether a material makes its own light, so distance and dark
+// water don't dim it.
+func Glow(id uint8) bool { return strings.HasPrefix(mats[id].Name, "glow ") }
 
 // R builds a ramp in the order the plan's tables list it: highlight down to outline.
 func R(highlight, light, base, shade, deep, outline string) Ramp {

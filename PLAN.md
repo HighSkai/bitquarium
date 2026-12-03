@@ -176,6 +176,14 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - Back rows mix three shapes so neighbors never blur together: upright eelgrass ribbons, fine-leaved stem plants and chunky
   paired-leaf bacopa.
 
+### Deep themes
+
+The **twilight zone** and **deep sea** sit below the surface, so they have no sky, waterline, clouds or bubbles. Light rays
+are faint in the twilight zone and gone in the deep. Every sprite fades toward the water by a "murk" that grows with depth
+(0.2 twilight, 0.45 deep), and fish in the back layer nearly disappear in the deep. Materials whose names start with
+`glow` (photophores, lures, jellyfish rims, sea-pen tips) skip the fade, so living light stays bright. Specks sink as marine
+snow, some of them twinkling. Jellyfish drift and pulse on each screen; a deep vent puffs smoke.
+
 ## Reference species
 
 Each row says what the real animal or plant looks like and how the generator draws it.

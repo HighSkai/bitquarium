@@ -13,7 +13,7 @@ import (
 func TestFishFramesStayCentered(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 40 {
-		for _, s := range append(Freshwater, Reef...) {
+		for _, s := range append(append(append(Freshwater, Reef...), Twilight...), Deep...) {
 			frames := NewGenome(r, s).Frames()
 			if len(frames) != 10 {
 				t.Fatalf("%s: %d frames, want 10", s.Name, len(frames))
@@ -46,7 +46,10 @@ func TestFishSheet(t *testing.T) {
 		t.Skip("set BITQUARIUM_FISH to write the sheet")
 	}
 	const cell, scale = 44, 4
-	species := append(Freshwater, Reef...)
+	species := append(append(append(Freshwater, Reef...), Twilight...), Deep...)
+	if os.Getenv("BITQUARIUM_DEEP") != "" {
+		species = append(Twilight, Deep...)
+	}
 	sheet := image.NewRGBA(image.Rect(0, 0, 3*3*cell*scale, len(species)*cell*scale))
 	draw.Draw(sheet, sheet.Rect, &image.Uniform{color.RGBA{47, 127, 122, 255}}, image.Point{}, draw.Src)
 	r := rand.New(rand.NewPCG(9, 9))

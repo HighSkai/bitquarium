@@ -20,7 +20,7 @@ var paneSizes = []Pane{{W: 480, H: 270, World: 1404}, {W: 412, H: 258, X: 480, W
 func TestArtLint(t *testing.T) {
 	for seed := range uint64(150) {
 		for _, p := range paneSizes {
-			tk := Build(seed, seed%2 == 1, p, []float64{0.5, 1, 1.6}[seed%3])
+			tk := Build(seed, Themes[seed%4], p, []float64{0.5, 1, 1.6}[seed%3])
 			for _, it := range tk.Items {
 				name := func() string { return it.Kind }
 				if it.Clipped {
@@ -40,8 +40,8 @@ func TestArtLint(t *testing.T) {
 }
 
 func TestSameSeedSameTank(t *testing.T) {
-	a := Build(7, false, paneSizes[0], 1).Render()
-	b := Build(7, false, paneSizes[0], 1).Render()
+	a := Build(7, "fresh", paneSizes[0], 1).Render()
+	b := Build(7, "fresh", paneSizes[0], 1).Render()
 	if !bytes.Equal(a.Pix, b.Pix) {
 		t.Fatal("two builds of seed 7 differ")
 	}
@@ -86,8 +86,7 @@ func TestSheet(t *testing.T) {
 	const cols, rows, w, h, gap = 3, 4, 480, 270, 4
 	sheet := image.NewRGBA(image.Rect(0, 0, cols*(w+gap), rows*(h+gap)))
 	for i := range cols * rows {
-		reef := os.Getenv("BITQUARIUM_REEF") != ""
-		tk := Build(uint64(100+i*2), reef, Pane{W: w, H: h, World: w}, 1)
+		tk := Build(uint64(100+i*2), theme(), Pane{W: w, H: h, World: w}, 1)
 		at := image.Pt(i%cols*(w+gap), i/cols*(h+gap))
 		draw.Draw(sheet, image.Rectangle{at, at.Add(image.Pt(w, h))}, tk.Render(), image.Point{}, draw.Src)
 	}
@@ -103,7 +102,7 @@ func TestCloseUp(t *testing.T) {
 		t.Skip("set BITQUARIUM_CLOSEUP to write the close-up")
 	}
 	seed, _ := strconv.ParseUint(os.Getenv("BITQUARIUM_SEED"), 10, 64)
-	img := Build(seed, os.Getenv("BITQUARIUM_REEF") != "", Pane{W: 480, H: 270, World: 480}, 1).Render()
+	img := Build(seed, theme(), Pane{W: 480, H: 270, World: 480}, 1).Render()
 	big := image.NewRGBA(image.Rect(0, 0, 480*3, 270*3))
 	for y := range big.Rect.Dy() {
 		for x := range big.Rect.Dx() {
@@ -122,4 +121,12 @@ func writePNG(t *testing.T, path string, img image.Image) {
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// theme is BITQUARIUM_THEME for the review images, freshwater by default.
+func theme() string {
+	if t := os.Getenv("BITQUARIUM_THEME"); t != "" {
+		return t
+	}
+	return "fresh"
 }

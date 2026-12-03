@@ -32,6 +32,11 @@ type fx struct {
 	bubbles    []bubble
 	motes      []mote
 	wakes      []wake
+	smoke      []wake  // puffs rising from a deep-sea vent
+	vent       *[2]int // where they rise from
+	puff       *ebiten.Image
+	glowDot    *ebiten.Image
+	rayDim     float64 // 0 means full strength
 	rays       []ray
 	surface    *ebiten.Image // the waterline band, redrawn each frame
 	surfacePix []byte
@@ -47,7 +52,12 @@ type bubble struct {
 	size, pop            int // pop counts down the frames of the burst
 }
 
-type mote struct{ x, y, vx, vy float64 }
+// mote is a drifting speck; in the deep some of them glow and twinkle.
+type mote struct {
+	x, y, vx, vy float64
+	glow         bool
+	phase        float64
+}
 
 // wake is a fleck of stirred water left behind a swimming fish; life runs from 1 down to 0.
 type wake struct{ x, y, vx, life float64 }
@@ -64,9 +74,10 @@ type cloud struct {
 
 func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	r := rand.New(rand.NewPCG(seed, 0xB0BB1E^uint64(int64(t.X))))
-	water := palette.Mat(palette.ID("fresh water"))
-	if t.Reef {
-		water = palette.Mat(palette.ID("reef water"))
+	water := palette.Mat(tank.WaterMat(t.Theme))
+	deep := tank.Deep(t.Theme)
+	if deep {
+		bubbles = "off" // no air down here
 	}
 	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, px: t.X, water: t.Water, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
 	switch bubbles {
@@ -85,21 +96,40 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	}
 	f.dot = pixels(1, "h", f.speck, glint, lo)
 
-	// drifting specks, about one per 3,000 pixels of water
-	for range t.W * t.H / 3000 {
-		f.motes = append(f.motes, mote{r.Float64() * float64(t.W), float64(t.SkyH) + r.Float64()*float64(t.H-t.SkyH), (r.Float64() - 0.5) * 2, r.Float64()*1.5 - 0.5})
+	// drifting specks, about one per 3,000 pixels of water; in the deep, more,
+	// sinking as marine snow, and some of them glowing
+	n, sink := t.W*t.H/3000, 0.0
+	if deep {
+		n, sink = t.W*t.H/1300, 2
 	}
+	for range n {
+		f.motes = append(f.motes, mote{r.Float64() * float64(t.W), float64(t.SkyH) + r.Float64()*float64(t.H-t.SkyH),
+			(r.Float64() - 0.5) * 2, r.Float64()*1.5 - 0.5 + sink*r.Float64(), deep && r.IntN(7) == 0, r.Float64() * 6})
+	}
+	glow := palette.Mat(palette.ID("glow cyan"))[palette.Highlight]
+	f.glowDot = pixels(1, "h", glow, glow, glow)
+	f.vent = t.Vent
+	smoke := palette.Mat(palette.ID("stone"))
+	f.puff = pixels(3, ".l."+"lhl"+".l.", smoke[palette.Base], glint, smoke[palette.Shade])
 
-	// a few small clouds drifting across the sky
-	for range 2 + r.IntN(3) {
+	// a few small clouds drifting across the sky, if there is any sky
+	for range (2 + r.IntN(3)) * min(t.SkyH, 1) {
 		s := art.Cloud(r, 12+r.Float64()*18, t.SkyH-3)
 		img := s.Image(color.RGBA{}, 0)
 		f.clouds = append(f.clouds, cloud{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W),
 			1 + r.Float64()*float64(max(0, t.SkyH-img.Rect.Dy()-3)), (0.8 + r.Float64()*1.6) * float64(sign(r))})
 	}
 
-	// light rays: slanted, dithered beams that fade toward the sand
-	for range 3 + r.IntN(4) {
+	// light rays: slanted, dithered beams that fade toward the sand; faint and
+	// few in the twilight zone, and none at all in the deep
+	rays := 3 + r.IntN(4)
+	switch t.Theme {
+	case "twilight":
+		rays, f.rayDim = 2, 0.4
+	case "deep":
+		rays = 0
+	}
+	for range rays {
 		bw := 5 + r.IntN(12)
 		length := int(float64(t.H) * (0.55 + 0.3*r.Float64()))
 		slant := 0.18 + 0.1*r.Float64()
@@ -182,8 +212,21 @@ func (f *fx) update() {
 		}
 	}
 	f.wakes = stirred
+	if f.vent != nil && f.r.IntN(8) == 0 {
+		f.smoke = append(f.smoke, wake{float64(f.vent[0]) + f.r.Float64()*2 - 1, float64(f.vent[1]), f.r.Float64() - 0.5, 1})
+	}
+	risen := f.smoke[:0]
+	for _, p := range f.smoke {
+		p.x += p.vx * dt
+		p.y -= 9 * dt
+		if p.life -= dt / 5; p.life > 0 {
+			risen = append(risen, p)
+		}
+	}
+	f.smoke = risen
 	for i := range f.motes {
 		m := &f.motes[i]
+		m.phase += dt * 2
 		m.vx += (f.r.Float64() - 0.5) * 0.3
 		m.vx = max(-2, min(2, m.vx))
 		m.x = math.Mod(m.x+m.vx*dt+float64(f.w), float64(f.w))
@@ -212,7 +255,7 @@ func (f *fx) drawRays(screen *ebiten.Image, secs float64) {
 	for _, r := range f.rays {
 		var op ebiten.DrawImageOptions
 		op.GeoM.Translate(math.Floor(r.x+6*math.Sin(secs*r.hz+r.phase)), float64(f.skyH))
-		op.ColorScale.ScaleAlpha(float32(0.3 + 0.15*math.Sin(secs*r.hz*3+r.phase)))
+		op.ColorScale.ScaleAlpha(float32((0.3 + 0.15*math.Sin(secs*r.hz*3+r.phase)) * (1 - f.rayDim)))
 		screen.DrawImage(r.img, &op)
 	}
 }
@@ -224,6 +267,12 @@ func (f *fx) addWake(x, y, dir float64) {
 }
 
 func (f *fx) drawWater(screen *ebiten.Image) {
+	for _, p := range f.smoke {
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(math.Floor(p.x)-1, math.Floor(p.y)-1)
+		op.ColorScale.ScaleAlpha(float32(0.5 * p.life))
+		screen.DrawImage(f.puff, &op)
+	}
 	for _, w := range f.wakes {
 		var op ebiten.DrawImageOptions
 		op.GeoM.Translate(math.Floor(w.x), math.Floor(w.y))
@@ -233,8 +282,13 @@ func (f *fx) drawWater(screen *ebiten.Image) {
 	for _, m := range f.motes {
 		var op ebiten.DrawImageOptions
 		op.GeoM.Translate(math.Floor(m.x), math.Floor(m.y))
+		img := f.dot
 		op.ColorScale.ScaleAlpha(0.45)
-		screen.DrawImage(f.dot, &op)
+		if m.glow { // a twinkle of living light
+			img = f.glowDot
+			op.ColorScale.ScaleAlpha(float32(0.4 + 1.2*max(0, math.Sin(m.phase))))
+		}
+		screen.DrawImage(img, &op)
 	}
 	for _, b := range f.bubbles {
 		img := f.bubble[b.size-1]
@@ -263,6 +317,9 @@ func crest(wx, t float64) int {
 // drawSurface redraws the waterline band for time t (already scaled by the
 // Speed setting): sky above the crest, a bright crest, water below.
 func (f *fx) drawSurface(screen *ebiten.Image, t float64) {
+	if f.skyH == 0 {
+		return // far below the surface
+	}
 	top := f.skyH - surfaceRows/2
 	for x := range f.w {
 		c := f.skyH + crest(float64(f.px+x), t)

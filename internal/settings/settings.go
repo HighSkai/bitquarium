@@ -10,7 +10,7 @@ import (
 )
 
 type Settings struct {
-	Tank        string `json:"tank"`    // random, fresh, reef
+	Tank        string `json:"tank"`    // random, fresh, reef, twilight, deep
 	Fish        string `json:"fish"`    // few, some, lots
 	Plants      string `json:"plants"`  // sparse, normal, dense
 	Bubbles     string `json:"bubbles"` // off, some, lots

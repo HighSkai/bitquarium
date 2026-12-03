@@ -41,7 +41,7 @@ type Options struct {
 type game struct {
 	o         Options
 	s         settings.Settings
-	reef      bool
+	theme     string
 	title     string
 	updates   int
 	caughtUp  bool // the world has reached the clock once; after that, a big gap means sleep
@@ -57,6 +57,7 @@ type game struct {
 	world    *sim.World
 	fish     [][]sprite // per group: the genome's frames
 	fx       *fx
+	jellies  []*jelly
 	crab     *crab // the rare crab, if it lives on this screen
 }
 
@@ -117,7 +118,7 @@ func Run(o Options) error {
 	g := &game{
 		o:     o,
 		s:     s,
-		reef:  tank.Reef(s.Tank, o.Seed),
+		theme: tank.Theme(s.Tank, o.Seed),
 		title: fmt.Sprintf("Bitquarium pane %d", os.Getpid()), // unique, so the pane can find its own window
 	}
 	if ms := ebiten.AppendMonitors(nil); o.Monitor < len(ms) {
@@ -155,6 +156,9 @@ func (g *game) Update() error {
 	if g.crab != nil {
 		g.crab.update(g.s.SpeedFactor() / sim.TPS)
 	}
+	for _, j := range g.jellies {
+		j.update(g.s.SpeedFactor() / sim.TPS)
+	}
 	// Fish on this screen breathe out the odd bubble and leave a faint wake when they swim briskly.
 	for _, grp := range g.world.Groups {
 		cruise := grp.Genome.Speed * g.s.SpeedFactor()
@@ -164,7 +168,7 @@ func (g *game) Update() error {
 				continue
 			}
 			y := g.fishY(x, f.D, grp)
-			if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*14) == 0 {
+			if g.bubbles() && g.fx.r.IntN(sim.TPS*14) == 0 {
 				g.fx.emit(x+f.Facing*grp.Genome.L/2, y-1, 1)
 			}
 			if math.Abs(f.VX) > cruise*0.5 && f.D < 0.97 {
@@ -172,7 +176,7 @@ func (g *game) Update() error {
 				if g.fx.r.IntN(5) == 0 {
 					g.fx.addWake(tail, y+g.fx.r.Float64()*3-1.5, -f.Facing)
 				}
-				if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*3) == 0 { // a tiny bubble shed from the tail
+				if g.bubbles() && g.fx.r.IntN(sim.TPS*3) == 0 { // a tiny bubble shed from the tail
 					g.fx.emit(tail, y, 1)
 				}
 			}
@@ -180,6 +184,10 @@ func (g *game) Update() error {
 	}
 	return nil
 }
+
+// bubbles reports whether fish breathe out bubbles: the setting allows it
+// and the tank isn't so deep that bubbles would look out of place.
+func (g *game) bubbles() bool { return g.s.Bubbles != "off" && !tank.Deep(g.theme) }
 
 // clock is the tick every pane should be on now.
 func (g *game) clock() int64 {
@@ -203,7 +211,7 @@ func (g *game) place() {
 	g.mine, g.monitors = mine, all
 	var worldW int
 	g.pane, worldW = layout(all, mine)
-	g.tank = tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x, World: worldW}, g.s.PlantDensity())
+	g.tank = tank.Build(g.o.Seed, g.theme, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x, World: worldW}, g.s.PlantDensity())
 	bg := image.NewRGBA(g.tank.Water.Rect)
 	draw.Draw(bg, bg.Rect, g.tank.Water, image.Point{}, draw.Src)
 	sand := g.tank.Items[0]
@@ -222,22 +230,24 @@ func (g *game) place() {
 		g.items = append(g.items, s)
 	}
 	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
+	g.jellies = nil
+	if tank.Deep(g.theme) {
+		g.jellies = newJellies(g.o.Seed, g.tank)
+	}
 	g.crab = nil
 	if cx, ok := tank.CrabX(g.o.Seed, worldW); ok && cx >= g.pane.x && cx < g.pane.x+g.pane.w {
 		g.crab = newCrab(g.o.Seed, cx-g.pane.x, g.pane.w)
 	}
 
-	g.world = sim.New(g.o.Seed, g.reef, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor(), float64(tank.AnemoneX(g.o.Seed, worldW)))
+	g.world = sim.New(g.o.Seed, g.theme, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor(), float64(tank.AnemoneX(g.o.Seed, worldW)))
 	g.caughtUp = false
 	fog := g.tank.Fog()
 	g.fish = g.fish[:0]
 	for _, grp := range g.world.Groups {
 		var frames []sprite
 		for _, f := range grp.Genome.Frames() {
-			amount := 0.0
-			if grp.Layer == 0 {
-				amount = 0.3 // fish behind the back plants fade like the plants do
-			}
+			// fish further back fade like the plants do, and everything fades more in the deep
+			amount := min(0.9, []float64{0.3, 0, 0}[grp.Layer]+tank.Murk(g.theme)*[]float64{1.6, 1.1, 0.7}[grp.Layer])
 			frames = append(frames, sprite{ebiten.NewImageFromImage(f.Image(fog, amount)), f.RootX, f.RootY})
 		}
 		g.fish = append(g.fish, frames)
@@ -248,10 +258,7 @@ func (g *game) place() {
 
 func (g *game) Draw(screen *ebiten.Image) {
 	if !g.ready {
-		water := palette.ID("fresh water")
-		if g.reef {
-			water = palette.ID("reef water")
-		}
+		water := tank.WaterMat(g.theme)
 		screen.Fill(palette.Mat(water)[palette.Deep])
 		return
 	}
@@ -274,6 +281,9 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawFish(screen, 0)
 	upTo(0.7)
 	g.drawFish(screen, 1)
+	for _, j := range g.jellies {
+		j.draw(screen)
+	}
 	g.fx.drawWater(screen)
 	upTo(math.Inf(1))
 	g.drawFish(screen, 2)

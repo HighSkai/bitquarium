@@ -12,6 +12,8 @@ Everything is generated from a seed in the same style as [bitsai](https://github
 
 <img src="docs/reef.png" alt="A reef tank under a sky with clouds: a powder blue tang, a yellow tang and a clownfish pair at their anemone over low live-rock islands with staghorn, sea fans and zoanthids" width="100%">
 
+<img src="docs/deep.png" alt="A deep-sea tank in near darkness: a hydrothermal vent puffing smoke with red-tipped tube worms at its foot, glowing jellyfish and sea pens, viperfish and rattails" width="100%">
+
 ## Install
 
 Download `bitquarium.exe` and `bitquarium-scene.exe` from the [latest release](https://github.com/HighSkai/bitquarium/releases/latest),
@@ -23,10 +25,20 @@ choose **More info → Run anyway**.
 - Bitquarium sits in the tray, under the `^` by the clock. **Left-click** the clownfish to open the aquarium, and press `Esc` to close it.
 - It also opens by itself when the PC has been idle for 5 minutes, but not while you're gaming, watching fullscreen video,
   presenting, or locked. Your monitors still turn off on their normal power-plan timer.
-- **Right-click** for everything else: tank type (random, freshwater, reef), how many fish, how dense the plants and corals are,
+- **Right-click** for everything else: tank type (random, freshwater, reef, twilight zone, deep sea), how many fish, how dense the plants and corals are,
   bubbles, speed, the idle time, which screens, keeping the same tank, starting with Windows, and checking for updates.
 - With more than one monitor the tank spans all of them, and fish swim from screen to screen.
 - Settings and a log are kept in `%APPDATA%\Bitquarium`.
+
+## Tank types
+
+- **Freshwater:** a planted aquascape under the sky: stones or driftwood, a back of grasses and stem plants, a hairgrass carpet.
+- **Reef:** live-rock islands, corals and sea fans on white sand, clownfish at their anemone.
+- **Twilight zone:** a few hundred meters down. No sky, dim blue water, basalt and grey silt, black coral, sea pens and glass
+  sponges, lanternfish and hatchetfish dotted with glowing photophores, jellyfish drifting by.
+- **Deep sea:** where no sunlight reaches. Near-black water you can't see far through, a hydrothermal vent puffing smoke with
+  tube worms at its feet, glowing sea pens and jellies, anglerfish, viperfish and dragonfish carrying their own lights,
+  and marine snow falling through it all.
 
 ## The cast
 

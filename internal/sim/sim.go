@@ -63,19 +63,11 @@ func PerScreen(setting string) int {
 // fishkeeper would: a centerpiece, then a few each of many species rather
 // than one big school. A school only turns up in some tanks, and a rare big
 // fish in fewer. On a reef, the clownfish live at anemone (world x).
-func New(seed uint64, reef bool, w float64, screens, perScreen int, speed, anemone float64) *World {
+func New(seed uint64, theme string, w float64, screens, perScreen int, speed, anemone float64) *World {
 	r := rand.New(rand.NewPCG(seed, 0xF15F))
 	world := &World{W: w, Speed: speed}
 	budget := perScreen * screens
-	cast := art.Freshwater
-	if reef {
-		cast = art.Reef
-	}
-	byName := map[string]*art.Species{}
-	for _, s := range cast {
-		byName[s.Name] = s
-	}
-	pickOf := func(names ...string) *art.Species { return byName[names[r.IntN(len(names))]] }
+	cast := art.Cast(theme)
 	used := map[*art.Species]bool{}
 
 	// add puts n fish of s in layer, at x (or anywhere, if x < 0). Schools start
@@ -119,13 +111,16 @@ func New(seed uint64, reef bool, w float64, screens, perScreen int, speed, anemo
 		return []int{0, 1, 1, 2}[r.IntN(4)]
 	}
 
-	var star *art.Species
-	if reef {
-		add(byName["clownfish"], 2, 1, anemone) // a pair, always, at home in the anemone
-		star = pickOf("blue tang", "yellow tang", "powder blue tang")
-	} else {
-		star = pickOf("angelfish", "dwarf gourami", "betta", "pearl gourami", "german blue ram")
+	if theme == "reef" {
+		add(art.Reef[0], 2, 1, anemone) // the clownfish: a pair, always, at home in the anemone
 	}
+	var stars []*art.Species
+	for _, s := range cast {
+		if s.Star {
+			stars = append(stars, s)
+		}
+	}
+	star := stars[r.IntN(len(stars))]
 	add(star, min(star.Group[1], max(1, budget/4)), 1+r.IntN(2), -1)
 
 	// sometimes, one real school

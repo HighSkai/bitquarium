@@ -34,17 +34,33 @@ type Item struct {
 
 type Tank struct {
 	Pane
-	Reef  bool
+	Theme string      // fresh, reef, twilight or deep
 	SkyH  int         // rows of sky above the waterline
 	Water *image.RGBA // sky and water
 	Items []Item      // back to front; the first is the sand
 	Stone *[2]int     // where an air stone bubbles from, if there is one
+	Vent  *[2]int     // where a deep-sea vent smokes from, if there is one
 	seed  uint64
 }
 
-// Reef picks the theme from the Tank setting; "random" lets the seed decide.
-func Reef(setting string, seed uint64) bool {
-	return setting == "reef" || setting == "random" && seed&1 == 1
+// Themes are the kinds of tank, from the surface down.
+var Themes = []string{"fresh", "reef", "twilight", "deep"}
+
+// Theme picks the theme from the Tank setting; "random" lets the seed decide.
+func Theme(setting string, seed uint64) string {
+	if slices.Contains(Themes, setting) {
+		return setting
+	}
+	return Themes[seed%uint64(len(Themes))]
+}
+
+// Deep reports whether a theme is far enough down that no sky shows and
+// nothing bubbles.
+func Deep(theme string) bool { return theme == "twilight" || theme == "deep" }
+
+// WaterMat is the water's material for a theme.
+func WaterMat(theme string) uint8 {
+	return palette.ID(map[string]string{"fresh": "fresh water", "reef": "reef water", "twilight": "twilight water", "deep": "abyss water"}[theme])
 }
 
 // SandTop is how far the sand reaches above the bottom edge in column x. It is
@@ -76,24 +92,29 @@ func AnemoneX(seed uint64, worldW int) int {
 	return int(float64(worldW) * (0.2 + 0.3*(hash(seed, 77)+1)))
 }
 
-func Build(seed uint64, reef bool, p Pane, density float64) *Tank {
+func Build(seed uint64, theme string, p Pane, density float64) *Tank {
 	r := rand.New(rand.NewPCG(seed, uint64(int64(p.X))))
-	wr := palette.Mat(palette.ID("fresh water"))
-	if reef {
-		wr = palette.Mat(palette.ID("reef water"))
-	}
+	wr := palette.Mat(WaterMat(theme))
 	skyH := max(8, int(float64(p.H)*0.075))
-	t := &Tank{Pane: p, Reef: reef, SkyH: skyH, Water: water(p.W, p.H, skyH, wr), seed: seed}
-	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H-skyH) * 0.85}
+	if Deep(theme) {
+		skyH = 0 // far below the surface
+	}
+	t := &Tank{Pane: p, Theme: theme, SkyH: skyH, Water: water(p.W, p.H, skyH, wr), seed: seed}
+	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H-skyH) * 0.85, murk: Murk(theme)}
 	b.focal = p.W / 3
 	if r.IntN(2) == 0 {
 		b.focal = p.W * 2 / 3
 	}
 	b.focal += int(between(r, -0.03, 0.03) * float64(p.W))
 	b.lean = float64(sign(r)) * between(r, 0.15, 0.35)
-	if reef {
+	switch theme {
+	case "reef":
 		b.reef(density)
-	} else {
+	case "twilight":
+		b.twilight(density)
+	case "deep":
+		b.deep(density)
+	default:
 		b.freshwater(density)
 	}
 	slices.SortStableFunc(t.Items, func(a, b Item) int { return cmpF(a.Z, b.Z) })
@@ -107,6 +128,7 @@ type builder struct {
 	waterH float64 // the height of open water, which sizes everything
 	focal  int     // the focal point, at a third of the screen
 	lean   float64 // the way every stone leans
+	murk   float64 // how much even the nearest things fade into the water
 	attach []anchor
 }
 
@@ -130,10 +152,11 @@ func (b *builder) plant(kind string, s art.Sprite, x int, z float64) Item {
 }
 
 func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
-	fog := 0.0
+	fog := b.murk * (1 - 0.5*z)
 	if z < 0.3 { // further back fades more toward the water; a little jitter keeps neighbors apart
-		fog = max(0, (0.3-z)/0.3*0.5+between(b.r, -0.05, 0.05))
+		fog += max(0, (0.3-z)/0.3*0.5+between(b.r, -0.05, 0.05))
 	}
+	fog = min(fog, 0.9)
 	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y, Clipped: s.C.Clipped}
 	if it.X < 0 || it.X+s.C.W > b.W {
 		return it // wider than the screen: leave it out
@@ -175,6 +198,14 @@ func (b *builder) grow(kind string, h float64, mat, mat2 uint8) art.Sprite {
 		return art.Bacopa(r, h, mat, mat2)
 	case "staghorn":
 		return art.Staghorn(r, h, mat, mat2)
+	case "seapen":
+		return art.SeaPen(r, h, mat, mat2)
+	case "sponge":
+		return art.Sponge(r, h, mat)
+	case "blackcoral":
+		return art.SeaFan(r, h, mat)
+	case "tubeworms":
+		return art.TubeWorms(r, h)
 	case "brain":
 		return art.Brain(r, h, mat)
 	case "mushrooms":
@@ -193,8 +224,16 @@ func (b *builder) grow(kind string, h float64, mat, mat2 uint8) art.Sprite {
 
 // colors picks a clump's colors: its main color and, for two-tone kinds, the second.
 func (b *builder) colors(kind string) (uint8, uint8) {
-	if kind == "zoanthids" {
+	switch kind {
+	case "zoanthids":
 		return art.Pick(b.r, "zoa rim"), art.Pick(b.r, "zoa middle")
+	case "tubeworms":
+		return 0, 0 // always white tubes and red plumes
+	case "seapen":
+		if b.Theme == "deep" {
+			return art.Pick(b.r, kind), palette.ID("glow cyan")
+		}
+		return art.Pick(b.r, kind), 0
 	}
 	mat := art.Pick(b.r, kind)
 	switch kind {
@@ -399,23 +438,11 @@ func (b *builder) reef(density float64) {
 	// Back: two staggered rows of sea fans, staghorn and caulerpa.
 	b.rows([]string{"seafan", "staghorn"}, []string{"caulerpa", "staghorn", "seafan"}, 30, 0.22, 0.5, density, b.shape())
 
-	// Rock: low, wide islands at the thirds, rocks side by side and front to back, never piled up.
-	island := func(cx int, scale float64) {
-		n := 3 + r.IntN(3)
-		span := h * 0.95 * scale
-		for i := range n {
-			u := float64(i)/float64(n-1) - 0.5
-			w := h * between(r, 0.28, 0.38) * scale * (1 - 0.4*math.Abs(u))
-			rh, z := w*between(r, 0.55, 0.8), between(r, 0.48, 0.58)
-			if i%2 == 1 { // the back rocks stand a little taller
-				rh, z = rh*1.25, between(r, 0.32, 0.4)
-			}
-			b.plant("rock", art.LiveRock(r, w, rh, b.lean), cx+int(u*span), z)
-		}
-	}
-	island(b.focal, 1)
+	// Rock: low, wide islands at the thirds.
+	rock := func(w, rh float64) art.Sprite { return art.LiveRock(r, w, rh, b.lean) }
+	b.outcrop(b.focal, 1, rock)
 	if r.IntN(10) < 6 {
-		island(other, 0.6)
+		b.outcrop(other, 0.6, rock)
 	}
 
 	// Corals on the sand around and in front of the rock: three kinds per tank, one color each.
@@ -456,22 +483,84 @@ func (b *builder) reef(density float64) {
 	b.pebbles(9+r.IntN(7), rubble)
 }
 
+// outcrop is a low, wide island of rock at cx: rocks side by side and front
+// to back, never piled up, the back ones a little taller.
+func (b *builder) outcrop(cx int, scale float64, rock func(w, h float64) art.Sprite) {
+	r, h := b.r, b.waterH
+	n := 3 + r.IntN(3)
+	span := h * 0.95 * scale
+	for i := range n {
+		u := float64(i)/float64(n-1) - 0.5
+		w := h * between(r, 0.28, 0.38) * scale * (1 - 0.4*math.Abs(u))
+		rh, z := w*between(r, 0.55, 0.8), between(r, 0.48, 0.58)
+		if i%2 == 1 {
+			rh, z = rh*1.25, between(r, 0.32, 0.4)
+		}
+		b.plant("rock", rock(w, rh), cx+int(u*span), z)
+	}
+}
+
+// twilight is a few hundred meters down: grey silt and basalt, black coral
+// and sea pens fading into the blue, and glass sponges.
+func (b *builder) twilight(density float64) {
+	r, W, h := b.r, b.W, b.waterH
+	basalt := palette.ID("basalt")
+	stones := []uint8{basalt, palette.ID("slate"), palette.ID("stone")}
+	b.sand(palette.ID("silt"), stones)
+	other := W - b.focal
+	b.rows([]string{"blackcoral", "seapen"}, []string{"sponge", "seapen"}, 32, 0.2, 0.5, density, b.shape())
+	rock := func(w, rh float64) art.Sprite { return art.Rock(r, w, rh, b.lean, basalt) }
+	b.outcrop(b.focal, 1, rock)
+	if r.IntN(2) == 0 {
+		b.outcrop(other, 0.6, rock)
+	}
+	b.specimens("sponge", 2, other, h*0.16, 0.55, h*0.22)
+	b.specimens("seapen", 2, b.focal+sign(r)*int(h*0.6), h*0.12, 0.64, h*0.18)
+	b.pebbles(8+r.IntN(6), stones)
+}
+
+// deep is where no sunlight reaches: dark silt, a hydrothermal vent with tube
+// worms crowding its feet, and sea pens that glow.
+func (b *builder) deep(density float64) {
+	r, W, h := b.r, b.W, b.waterH
+	basalt := palette.ID("basalt")
+	stones := []uint8{basalt, palette.ID("lava"), palette.ID("slate")}
+	b.sand(palette.ID("abyss silt"), stones)
+	other := W - b.focal
+	b.rows([]string{"seapen", "blackcoral"}, []string{"seapen"}, 40, 0.15, 0.4, density, b.shape())
+	vent := func(x int, size float64) {
+		n := len(b.attach)
+		b.plant("vent", art.Vent(r, h*size, palette.ID("lava")), x, 0.45)
+		if len(b.attach) > n && b.Vent == nil {
+			b.Vent = &[2]int{b.attach[n].x, b.attach[n].y}
+		}
+		b.specimens("tubeworms", 3, x, h*0.12, 0.55, h*0.14)
+	}
+	vent(b.focal, between(r, 0.45, 0.65))
+	if r.IntN(2) == 0 {
+		vent(other, between(r, 0.25, 0.35))
+	} else {
+		b.outcrop(other, 0.6, func(w, rh float64) art.Sprite { return art.Rock(r, w, rh, b.lean, basalt) })
+	}
+	b.specimens("seapen", 2+int(density), (b.focal+other)/2, h*0.14, 0.68, h*0.16)
+	b.pebbles(6+r.IntN(5), stones)
+}
+
 // sand lays the substrate band; it is always the first item.
 func (b *builder) sand(mat uint8, pebbles []uint8) {
 	sub := art.Substrate(b.r, b.W, b.SandTop, mat, pebbles)
-	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, 0), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
+	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, b.murk*0.6), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
 }
 
 // LayerZ is the depth fish in each layer swim at, for finding the sand under them.
 var LayerZ = [3]float64{0.1, 0.5, 0.85}
 
 // Fog is the water color distant things fade toward.
-func (t *Tank) Fog() color.RGBA {
-	if t.Reef {
-		return palette.Mat(palette.ID("reef water"))[palette.Base]
-	}
-	return palette.Mat(palette.ID("fresh water"))[palette.Base]
-}
+func (t *Tank) Fog() color.RGBA { return palette.Mat(WaterMat(t.Theme))[palette.Base] }
+
+// Murk is how much even the nearest things fade into the water: none near
+// the surface, a lot in the deep, where it's dark and hard to see far.
+func Murk(theme string) float64 { return map[string]float64{"twilight": 0.2, "deep": 0.45}[theme] }
 
 // Render draws the tank into one image, standing still, for tests and contact sheets.
 func (t *Tank) Render() *image.RGBA {

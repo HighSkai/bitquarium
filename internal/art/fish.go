@@ -38,6 +38,9 @@ type Species struct {
 	Home   float64    // stays within this many pixels of home (0: roams)
 	School bool       // swims in a school; other species keep to themselves
 	Rare   bool       // turns up in only some tanks
+	Star   bool       // can be the tank's centerpiece
+	Lure   string     // a glowing lure on a stalk: head or chin
+	Teeth  bool       // fangs show at the mouth
 }
 
 // Freshwater is the freshwater cast, from the fish table in PLAN.md.
@@ -61,15 +64,15 @@ var Freshwater = []*Species{
 	{Name: "betta", Len: [2]float64{13, 15}, Height: 0.34, Top: 0.5, Peak: 0.35, Ped: 0.45,
 		Body: []string{"red", "crimson", "cobalt", "violet", "magenta"}, Pattern: "",
 		Tail: "veil", TailLen: 1.1, Dorsal: "long", Anal: "long",
-		Zone: [2]float64{0.08, 0.45}, Speed: 6, Group: [2]int{1, 1}},
+		Zone: [2]float64{0.08, 0.45}, Speed: 6, Group: [2]int{1, 1}, Star: true},
 	{Name: "angelfish", Len: [2]float64{14, 17}, Height: 0.95, Top: 0.5, Peak: 0.3, Ped: 0.12,
 		Body: []string{"silver"}, Accent: []string{"matte black"}, Pattern: "bars",
 		Tail: "lyre", TailLen: 0.55, Dorsal: "sail", Anal: "sail", Pelvic: "threads",
-		Zone: [2]float64{0.25, 0.6}, Speed: 8, Group: [2]int{2, 2}},
+		Zone: [2]float64{0.25, 0.6}, Speed: 8, Group: [2]int{2, 2}, Star: true},
 	{Name: "dwarf gourami", Len: [2]float64{15, 18}, Height: 0.5, Top: 0.5, Peak: 0.4, Ped: 0.3,
 		Body: []string{"coral", "orange"}, Accent: []string{"cobalt"}, Pattern: "diagonal",
 		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "long", Pelvic: "feelers",
-		Zone: [2]float64{0.1, 0.5}, Speed: 7, Group: [2]int{1, 2}},
+		Zone: [2]float64{0.1, 0.5}, Speed: 7, Group: [2]int{1, 2}, Star: true},
 	{Name: "hatchetfish", Len: [2]float64{10, 12}, Height: 0.55, Top: 0.15, Peak: 0.45, Ped: 0.2,
 		Body: []string{"silver"}, Pattern: "",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
@@ -113,11 +116,11 @@ var Freshwater = []*Species{
 	{Name: "pearl gourami", Len: [2]float64{16, 18}, Height: 0.45, Top: 0.5, Peak: 0.4, Ped: 0.3,
 		Body: []string{"pumice", "sage"}, Accent: []string{"porcelain"}, Pattern: "spots",
 		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "long", Pelvic: "feelers",
-		Zone: [2]float64{0.1, 0.5}, Speed: 7, Group: [2]int{1, 2}},
+		Zone: [2]float64{0.1, 0.5}, Speed: 7, Group: [2]int{1, 2}, Star: true},
 	{Name: "german blue ram", Len: [2]float64{9, 11}, Height: 0.5, Top: 0.5, Peak: 0.38, Ped: 0.3,
 		Body: []string{"yellow"}, Accent: []string{"cobalt"}, Pattern: "spots",
 		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "small",
-		Zone: [2]float64{0.7, 0.95}, Speed: 6, Group: [2]int{1, 2}, Home: 40},
+		Zone: [2]float64{0.7, 0.95}, Speed: 6, Group: [2]int{1, 2}, Home: 40, Star: true},
 
 	// rare and big
 	{Name: "discus", Len: [2]float64{24, 30}, Height: 0.95, Top: 0.5, Peak: 0.45, Ped: 0.12,
@@ -151,11 +154,11 @@ var Reef = []*Species{
 	{Name: "blue tang", Len: [2]float64{18, 22}, Height: 0.6, Top: 0.5, Peak: 0.45, Ped: 0.2,
 		Body: []string{"cobalt"}, Accent: []string{"matte black"}, TailFins: []string{"yellow"}, Pattern: "palette",
 		Tail: "fork", TailLen: 0.35, Dorsal: "long", Anal: "long",
-		Zone: [2]float64{0.15, 0.6}, Speed: 18, Group: [2]int{1, 1}},
+		Zone: [2]float64{0.15, 0.6}, Speed: 18, Group: [2]int{1, 1}, Star: true},
 	{Name: "yellow tang", Len: [2]float64{15, 18}, Height: 0.85, Top: 0.5, Peak: 0.45, Ped: 0.18,
 		Body: []string{"yellow"}, Pattern: "",
 		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
-		Zone: [2]float64{0.3, 0.75}, Speed: 12, Group: [2]int{1, 1}},
+		Zone: [2]float64{0.3, 0.75}, Speed: 12, Group: [2]int{1, 1}, Star: true},
 	{Name: "royal gramma", Len: [2]float64{9, 11}, Height: 0.33, Top: 0.5, Peak: 0.35, Ped: 0.35,
 		Body: []string{"purple"}, Accent: []string{"yellow"}, Pattern: "twotone",
 		Tail: "fork", TailLen: 0.35, Dorsal: "low", Anal: "small",
@@ -195,7 +198,7 @@ var Reef = []*Species{
 	{Name: "powder blue tang", Len: [2]float64{16, 18}, Height: 0.6, Top: 0.5, Peak: 0.45, Ped: 0.2,
 		Body: []string{"neon blue"}, Accent: []string{"matte black"}, TailFins: []string{"porcelain"}, Pattern: "head",
 		Tail: "fork", TailLen: 0.35, Dorsal: "long", Anal: "long",
-		Zone: [2]float64{0.2, 0.6}, Speed: 16, Group: [2]int{1, 1}},
+		Zone: [2]float64{0.2, 0.6}, Speed: 16, Group: [2]int{1, 1}, Star: true},
 
 	// rare and big
 	{Name: "emperor angelfish", Len: [2]float64{26, 32}, Height: 0.6, Top: 0.5, Peak: 0.42, Ped: 0.22,
@@ -214,6 +217,85 @@ var Reef = []*Species{
 		Body: []string{"ochre", "pumice"}, Accent: []string{"matte black"}, Pattern: "spots",
 		Tail: "fan", TailLen: 0.22, Dorsal: "back", Anal: "back",
 		Zone: [2]float64{0.3, 0.8}, Speed: 5, Group: [2]int{1, 1}, Rare: true},
+}
+
+// Twilight is the cast of the twilight zone, a few hundred meters down: small
+// silver and dark fish dotted with glowing photophores.
+var Twilight = []*Species{
+	{Name: "lanternfish", Len: [2]float64{8, 10}, Height: 0.28, Top: 0.5, Peak: 0.35, Ped: 0.3,
+		Body: []string{"slate"}, Accent: []string{"glow cyan"}, Pattern: "photophores",
+		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.2, 0.8}, Speed: 12, Group: [2]int{3, 6}, School: true},
+	{Name: "marine hatchetfish", Len: [2]float64{8, 10}, Height: 0.6, Top: 0.2, Peak: 0.45, Ped: 0.2,
+		Body: []string{"silver"}, Accent: []string{"glow cyan"}, Pattern: "photophores",
+		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.1, 0.6}, Speed: 8, Group: [2]int{2, 4}, School: true},
+	{Name: "bristlemouth", Len: [2]float64{7, 8}, Height: 0.2, Top: 0.5, Peak: 0.3, Ped: 0.35,
+		Body: []string{"lava"}, Accent: []string{"glow green"}, Pattern: "photophores",
+		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.15, 0.85}, Speed: 9, Group: [2]int{2, 5}, School: true},
+	{Name: "lanternshark", Len: [2]float64{16, 20}, Height: 0.22, Top: 0.5, Peak: 0.3, Ped: 0.25,
+		Body: []string{"slate"}, Accent: []string{"glow cyan"}, Pattern: "glowbelly",
+		Tail: "fork", TailLen: 0.4, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.3, 0.8}, Speed: 9, Group: [2]int{1, 1}, Star: true},
+	{Name: "barreleye", Len: [2]float64{11, 13}, Height: 0.35, Top: 0.55, Peak: 0.35, Ped: 0.3,
+		Body: []string{"stone"}, Accent: []string{"glow green"}, Pattern: "head",
+		Tail: "fan", TailLen: 0.3, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.3, 0.7}, Speed: 4, Group: [2]int{1, 1}, Star: true},
+
+	// rare and big
+	{Name: "oarfish", Len: [2]float64{50, 58}, Height: 0.08, Top: 0.5, Peak: 0.2, Ped: 0.6,
+		Body: []string{"silver"}, Fins: []string{"red"}, Pattern: "",
+		Tail: "fan", TailLen: 0.06, Dorsal: "crest", Anal: "",
+		Zone: [2]float64{0.2, 0.7}, Speed: 5, Group: [2]int{1, 1}, Rare: true},
+}
+
+// Deep is the cast of the deep sea, down where no sunlight reaches: dark,
+// fanged hunters carrying their own lights.
+var Deep = []*Species{
+	{Name: "anglerfish", Len: [2]float64{14, 18}, Height: 0.75, Top: 0.45, Peak: 0.4, Ped: 0.25,
+		Body: []string{"lava"}, Accent: []string{"glow cyan"}, Pattern: "",
+		Tail: "fan", TailLen: 0.25, Dorsal: "small", Anal: "small", Lure: "head", Teeth: true,
+		Zone: [2]float64{0.4, 0.9}, Speed: 3, Group: [2]int{1, 1}, Star: true},
+	{Name: "viperfish", Len: [2]float64{16, 20}, Height: 0.2, Top: 0.5, Peak: 0.25, Ped: 0.35,
+		Body: []string{"cobalt"}, Accent: []string{"glow cyan"}, Pattern: "photophores",
+		Tail: "fork", TailLen: 0.3, Dorsal: "small", Anal: "small", Teeth: true,
+		Zone: [2]float64{0.2, 0.8}, Speed: 8, Group: [2]int{1, 2}, Star: true},
+	{Name: "dragonfish", Len: [2]float64{14, 18}, Height: 0.18, Top: 0.5, Peak: 0.3, Ped: 0.4,
+		Body: []string{"lava"}, Accent: []string{"glow green"}, Pattern: "photophores",
+		Tail: "fan", TailLen: 0.25, Dorsal: "back", Anal: "back", Lure: "chin", Teeth: true,
+		Zone: [2]float64{0.2, 0.8}, Speed: 7, Group: [2]int{1, 1}, Star: true},
+	{Name: "rattail", Len: [2]float64{18, 22}, Height: 0.35, Top: 0.5, Peak: 0.18, Ped: 0.05,
+		Body: []string{"stone", "pumice"}, Pattern: "",
+		Tail: "fan", TailLen: 0.05, Dorsal: "tall", Anal: "long",
+		Zone: [2]float64{0.95, 1}, Speed: 4, Group: [2]int{1, 2}, Bottom: true},
+	{Name: "deep bristlemouth", Len: [2]float64{7, 8}, Height: 0.2, Top: 0.5, Peak: 0.3, Ped: 0.35,
+		Body: []string{"lava"}, Accent: []string{"glow cyan"}, Pattern: "photophores",
+		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.15, 0.85}, Speed: 8, Group: [2]int{2, 5}, School: true},
+	{Name: "blackdevil", Len: [2]float64{9, 11}, Height: 0.6, Top: 0.45, Peak: 0.4, Ped: 0.25,
+		Body: []string{"burgundy"}, Accent: []string{"glow green"}, Pattern: "",
+		Tail: "fan", TailLen: 0.3, Dorsal: "small", Anal: "small", Lure: "head", Teeth: true,
+		Zone: [2]float64{0.3, 0.85}, Speed: 3, Group: [2]int{1, 2}},
+
+	// rare and big
+	{Name: "gulper eel", Len: [2]float64{40, 48}, Height: 0.1, Top: 0.5, Peak: 0.08, Ped: 0.3,
+		Body: []string{"lava"}, Accent: []string{"glow cyan"}, Pattern: "glowtail",
+		Tail: "fan", TailLen: 0.05, Dorsal: "", Anal: "",
+		Zone: [2]float64{0.2, 0.8}, Speed: 4, Group: [2]int{1, 1}, Rare: true},
+}
+
+// Cast is the species list for a theme.
+func Cast(theme string) []*Species {
+	switch theme {
+	case "reef":
+		return Reef
+	case "twilight":
+		return Twilight
+	case "deep":
+		return Deep
+	}
+	return Freshwater
 }
 
 // Genome is one look within a species: a size and a set of colors.
@@ -385,6 +467,8 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 			t0, t1, back, h, g0, g1 = 0.35, 0.92, 0.3, 0.55, 0.8, 1
 		case "low":
 			t0, t1, back, h, g0, g1 = 0.3, 0.9, 0.15, 0.3, 1, 0.8
+		case "crest": // the whole length of the back, like an oarfish's
+			t0, t1, back, h, g0, g1 = 0.02, 0.92, 0.03, 0.9, 1, 0.8
 		case "back": // set far back, like an arowana's
 			t0, t1, back, h, g0, g1 = 0.72, 0.95, 0.15, 0.35, 0.8, 1
 		default:
@@ -470,6 +554,26 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 	case "feelers":
 		x := L * 0.66
 		ray(x, bot(0.34)-0.5, x-0.55*g.L, bot(0.34)+H*0.7, 0.5, fin, 3)
+	}
+
+	// a glowing lure on a stalk over the head, or a barbel hanging from the chin
+	switch g.Lure {
+	case "head":
+		base := -top(0.12)
+		tip := [2]float64{L * 1.05, base - H*0.55}
+		ray(L*0.82, base, tip[0], tip[1], 0.5, g.Body, 3)
+		c.Set(int(X(tip[0])), int(oy+tip[1]), g.Accent, palette.Highlight, 5)
+		c.Set(int(X(tip[0])), int(oy+tip[1])-1, g.Accent, palette.Light, 5)
+	case "chin":
+		base := bot(0.1)
+		tip := [2]float64{L * 0.8, base + H*0.9}
+		ray(L*0.92, base, tip[0], tip[1], 0.5, g.Body, 3)
+		c.Set(int(X(tip[0])), int(oy+tip[1]), g.Accent, palette.Highlight, 5)
+	}
+	if g.Teeth { // fangs along the front of the mouth
+		for k := 0; k < 3; k++ {
+			c.Set(int(X(L*(0.94-0.05*float64(k)))), int(oy+bot(0.06)*0.2)+k%2, palette.ID("crackle white"), palette.Highlight, 5)
+		}
 	}
 
 	// eye: dark, with a glint on bigger fish
@@ -564,6 +668,18 @@ func (g Genome) pattern(t, v, x, y float64, slot uint8) (uint8, uint8) {
 			return g.Accent, palette.Base
 		case t >= 0.72:
 			return g.Accent2, slot
+		}
+	case "photophores": // a row of glowing dots along the belly
+		if t > 0.12 && t < 0.88 && math.Abs(v-0.55) < 0.18 && int(x)%3 == 0 {
+			return g.Accent, palette.Highlight
+		}
+	case "glowbelly":
+		if v > 0.35 && t > 0.1 {
+			return g.Accent, palette.Base
+		}
+	case "glowtail":
+		if t > 0.88 {
+			return g.Accent, palette.Highlight
 		}
 	case "twotone":
 		if t > 0.5+0.1*v {
