@@ -39,7 +39,7 @@ type Tank struct {
 	Water *image.RGBA // sky and water
 	Items []Item      // back to front; the first is the sand
 	Stone *[2]int     // where an air stone bubbles from, if there is one
-	Vent  *[2]int     // where a deep-sea vent smokes from, if there is one
+	Vents [][2]int    // where deep-sea vents smoke from
 	seed  uint64
 }
 
@@ -519,8 +519,8 @@ func (b *builder) twilight(density float64) {
 	b.pebbles(8+r.IntN(6), stones)
 }
 
-// deep is where no sunlight reaches: dark silt, a hydrothermal vent with tube
-// worms crowding its feet, and sea pens that glow.
+// deep is where no sunlight reaches: dark silt, a field of hydrothermal vents
+// with tube worms crowding their feet, and sea pens that glow.
 func (b *builder) deep(density float64) {
 	r, W, h := b.r, b.W, b.waterH
 	basalt := palette.ID("basalt")
@@ -528,22 +528,50 @@ func (b *builder) deep(density float64) {
 	b.sand(palette.ID("abyss silt"), stones)
 	other := W - b.focal
 	b.rows([]string{"seapen", "blackcoral"}, []string{"seapen"}, 40, 0.15, 0.4, density, b.shape())
-	vent := func(x int, size float64) {
-		n := len(b.attach)
-		b.plant("vent", art.Vent(r, h*size, palette.ID("lava")), x, 0.45)
-		if len(b.attach) > n && b.Vent == nil {
-			b.Vent = &[2]int{b.attach[n].x, b.attach[n].y}
-		}
-		b.specimens("tubeworms", 3, x, h*0.12, 0.55, h*0.14)
-	}
-	vent(b.focal, between(r, 0.45, 0.65))
+	b.vents(b.focal, 1, basalt)
 	if r.IntN(2) == 0 {
-		vent(other, between(r, 0.25, 0.35))
+		b.vents(other, 0.6, basalt)
 	} else {
 		b.outcrop(other, 0.6, func(w, rh float64) art.Sprite { return art.Rock(r, w, rh, b.lean, basalt) })
 	}
 	b.specimens("seapen", 2+int(density), (b.focal+other)/2, h*0.14, 0.68, h*0.16)
 	b.pebbles(6+r.IntN(5), stones)
+}
+
+// vents raises a field of hydrothermal chimneys at cx like a little mountain
+// range: one tall peak, sometimes a lower second beside it, and short stubby
+// ones falling away to either side, their feet buried in a low mound of
+// rubble with tube worms crowding in front. The tall ones smoke.
+func (b *builder) vents(cx int, scale float64, rubble uint8) {
+	r, h := b.r, b.waterH*scale
+	mat := palette.ID("lava")
+	n := 4 + r.IntN(4)
+	span := h * 0.09 * float64(n) // close enough that their feet touch
+	peak := n / 2
+	second := -1
+	if r.IntN(2) == 0 {
+		second = peak + sign(r)
+	}
+	for i := range n {
+		u := float64(i)/float64(n-1) - 0.5
+		vh, z := h*between(r, 0.12, 0.19)*(1-0.6*math.Abs(u)), between(r, 0.44, 0.52)
+		switch i {
+		case peak:
+			vh, z = h*between(r, 0.28, 0.42), between(r, 0.36, 0.4)
+		case second:
+			vh, z = h*between(r, 0.18, 0.26), between(r, 0.38, 0.42)
+		}
+		k := len(b.attach)
+		b.plant("vent", art.Vent(r, vh, mat), cx+int(u*span+between(r, -2, 2)), z)
+		if (i == peak || i == second) && len(b.attach) > k {
+			b.Vents = append(b.Vents, [2]int{b.attach[k].x, b.attach[k].y})
+		}
+	}
+	for i := range 3 {
+		w := span * between(r, 0.3, 0.42)
+		b.plant("rock", art.Rock(r, w, w*between(r, 0.3, 0.42), b.lean, rubble), cx+int((float64(i)-1)*span*0.33), between(r, 0.55, 0.6))
+	}
+	b.specimens("tubeworms", 4, cx, span/4, 0.62, b.waterH*0.1*scale)
 }
 
 // sand lays the substrate band; it is always the first item.

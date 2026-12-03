@@ -25,7 +25,6 @@ var (
 	pGetMessage          = user32.NewProc("GetMessageW")
 	pPostThreadMessage   = user32.NewProc("PostThreadMessageW")
 	pFindWindow          = user32.NewProc("FindWindowW")
-	pAllowForeground     = user32.NewProc("AllowSetForegroundWindow")
 	pMonitorFromWindow   = user32.NewProc("MonitorFromWindow")
 	pGetMonitorInfo      = user32.NewProc("GetMonitorInfoW")
 	pEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
@@ -109,13 +108,8 @@ func WindowMonitor(title string) (Rect, bool) {
 	return info.monitor, ok != 0
 }
 
-// LetChildrenFocus passes this process's right to take the foreground on to
-// the processes it starts next (it only has that right just after a click),
-// so a pane's window can come to the front by itself when it first shows.
-func LetChildrenFocus() {
-	const asfwAny = ^uintptr(0)
-	pAllowForeground.Call(asfwAny)
-}
+// Kill ends this process at once with code, skipping the usual shutdown.
+func Kill(code uint32) { windows.TerminateProcess(windows.CurrentProcess(), code) }
 
 // AllowDisplaySleep clears this thread's "display required" flag. GLFW sets it for
 // fullscreen windows, which would stop the monitor from ever turning off.

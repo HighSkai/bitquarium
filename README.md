@@ -36,8 +36,8 @@ choose **More info → Run anyway**.
 - **Reef:** live-rock islands, corals and sea fans on white sand, clownfish at their anemone.
 - **Twilight zone:** a few hundred meters down. No sky, dim blue water, basalt and grey silt, black coral, sea pens and glass
   sponges, lanternfish and hatchetfish dotted with glowing photophores, jellyfish drifting by.
-- **Deep sea:** where no sunlight reaches. Near-black water you can't see far through, a hydrothermal vent puffing smoke with
-  tube worms at its feet, glowing sea pens and jellies, anglerfish, viperfish and dragonfish carrying their own lights,
+- **Deep sea:** where no sunlight reaches. Near-black water you can't see far through, a range of hydrothermal vents puffing smoke
+  with tube worms at their feet, glowing sea pens and jellies, anglerfish, viperfish and dragonfish carrying their own lights,
   and marine snow falling through it all.
 
 ## The cast

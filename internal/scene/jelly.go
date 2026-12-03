@@ -56,7 +56,8 @@ func (j *jelly) update(dt float64) {
 	if j.y < j.top || j.y > j.low {
 		j.y, j.vy = max(j.top, min(j.low, j.y)), -j.vy*0.5
 	}
-	j.x = math.Mod(j.x+j.vx*dt+j.w+20, j.w+20) - 10 // drifting off one side brings it back on the other
+	span := j.w + 20 // drifting off one side brings it back on the other, 10 px past each edge
+	j.x = math.Mod(j.x+10+j.vx*dt+span, span) - 10
 }
 
 func (j *jelly) draw(screen *ebiten.Image) {

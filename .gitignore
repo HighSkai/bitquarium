@@ -10,3 +10,4 @@
 # release build leftovers
 /bitquarium.ico
 *.syso
+*.exe~

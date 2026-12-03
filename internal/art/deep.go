@@ -79,15 +79,17 @@ func TubeWorms(r *rand.Rand, h float64) Sprite {
 }
 
 // Vent is a hydrothermal vent chimney: a rough, tapering stack of mineral.
-// Its one attach point is the mouth the smoke comes out of.
+// Short ones are stubbier, so a field of them reads as a range of little
+// mounds around the tall ones. Its one attach point is the mouth the smoke
+// comes out of.
 func Vent(r *rand.Rand, h float64, mat uint8) Sprite {
-	c, rx, ry := plantCanvas(h*0.4, h*1.2) // headroom for the rounded cap
+	c, rx, ry := plantCanvas(h*0.4+3, h*1.2) // headroom for the rounded cap
 	var pts []canvas.P
 	x := rx
 	for i := 0; i <= 12; i++ {
 		t := float64(i) / 12
-		pts = append(pts, canvas.P{X: x, Y: ry - t*h, R: h * (0.16 - 0.08*t) * between(r, 0.75, 1.2)})
-		x += between(r, -1, 1)
+		pts = append(pts, canvas.P{X: x, Y: ry - t*h, R: (2.5 + h*0.13) * (1 - 0.5*t) * between(r, 0.75, 1.2)})
+		x += between(r, -1, 1) * min(1, h/60)
 	}
 	canvas.Tube(c, canvas.Spline(pts, 1), mat, 0)
 	c.Erase(func(_, y int) bool { return float64(y) > ry }) // flat where it meets the silt

@@ -32,8 +32,8 @@ type fx struct {
 	bubbles    []bubble
 	motes      []mote
 	wakes      []wake
-	smoke      []wake  // puffs rising from a deep-sea vent
-	vent       *[2]int // where they rise from
+	smoke      []wake   // puffs rising from a deep-sea vent
+	vents      [][2]int // where they rise from
 	puff       *ebiten.Image
 	glowDot    *ebiten.Image
 	rayDim     float64 // 0 means full strength
@@ -108,7 +108,7 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	}
 	glow := palette.Mat(palette.ID("glow cyan"))[palette.Highlight]
 	f.glowDot = pixels(1, "h", glow, glow, glow)
-	f.vent = t.Vent
+	f.vents = t.Vents
 	smoke := palette.Mat(palette.ID("stone"))
 	f.puff = pixels(3, ".l."+"lhl"+".l.", smoke[palette.Base], glint, smoke[palette.Shade])
 
@@ -212,8 +212,10 @@ func (f *fx) update() {
 		}
 	}
 	f.wakes = stirred
-	if f.vent != nil && f.r.IntN(8) == 0 {
-		f.smoke = append(f.smoke, wake{float64(f.vent[0]) + f.r.Float64()*2 - 1, float64(f.vent[1]), f.r.Float64() - 0.5, 1})
+	for _, v := range f.vents {
+		if f.r.IntN(8) == 0 {
+			f.smoke = append(f.smoke, wake{float64(v[0]) + f.r.Float64()*2 - 1, float64(v[1]), f.r.Float64() - 0.5, 1})
+		}
 	}
 	risen := f.smoke[:0]
 	for _, p := range f.smoke {

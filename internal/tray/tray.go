@@ -230,7 +230,6 @@ func (a *app) open() {
 	if a.s.Screens != "main" {
 		n = max(1, win.MonitorCount())
 	}
-	win.LetChildrenFocus()
 	seed, start := strconv.FormatUint(a.s.Seed, 10), strconv.FormatInt(time.Now().UnixNano(), 10)
 	for i := range n {
 		cmd := exec.Command(exe, "--monitor", strconv.Itoa(i), "--seed", seed, "--start", start, "--screens", a.s.Screens)

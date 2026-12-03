@@ -15,6 +15,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -44,7 +45,8 @@ type game struct {
 	theme     string
 	title     string
 	updates   int
-	caughtUp  bool // the world has reached the clock once; after that, a big gap means sleep
+	beat      atomic.Int64 // when the loop last ran, in Unix ns, for watch
+	caughtUp  bool         // the world has reached the clock once; after that, a big gap means sleep
 	drawnTick int64
 
 	ready    bool
@@ -127,13 +129,17 @@ func Run(o Options) error {
 	ebiten.SetWindowTitle(g.title)
 	ebiten.SetFullscreen(true)
 	ebiten.SetWindowFloating(true) // always on top: Windows won't bring a window started in the background to the front
+	ebiten.SetInitFocused(false)   // never take focus, which could hang a fullscreen window as it opens; the tray's global Esc hotkey closes it
 	ebiten.SetCursorMode(ebiten.CursorModeHidden)
 	ebiten.SetScreenClearedEveryFrame(false) // lets Draw skip frames and keep the last one on screen
+	g.beat.Store(time.Now().UnixNano())
+	go g.watch()
 	// Single thread, so Update runs on the window's thread, where AllowDisplaySleep has to be called.
 	return ebiten.RunGameWithOptions(g, &ebiten.RunGameOptions{SingleThread: true})
 }
 
 func (g *game) Update() error {
+	g.beat.Store(time.Now().UnixNano())
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		return ebiten.Termination // the tray's global Esc usually gets there first
 	}
@@ -189,6 +195,20 @@ func (g *game) Update() error {
 // and the tank isn't so deep that bubbles would look out of place.
 func (g *game) bubbles() bool { return g.s.Bubbles != "off" && !tank.Deep(g.theme) }
 
+// watch ends the pane if its loop stalls in its first half minute, where a
+// fresh window has now and then frozen for good. Exiting as for ErrResync has
+// the tray reopen the same tank. It terminates rather than exits, since a
+// stuck graphics call could hang the usual shutdown too.
+func (g *game) watch() {
+	for range 30 {
+		time.Sleep(time.Second)
+		if stall := time.Since(time.Unix(0, g.beat.Load())); stall > 5*time.Second {
+			fmt.Fprintf(os.Stderr, "pane froze for %.0f s on opening; reopening\n", stall.Seconds())
+			win.Kill(3)
+		}
+	}
+}
+
 // clock is the tick every pane should be on now.
 func (g *game) clock() int64 {
 	return (time.Now().UnixNano() - g.o.Start) * sim.TPS / int64(time.Second)
@@ -207,6 +227,9 @@ func (g *game) place() {
 	}
 	if g.ready && mine == g.mine && slices.Equal(all, g.monitors) {
 		return
+	}
+	if g.ready {
+		fmt.Fprintln(os.Stderr, "screens changed; rebuilding the tank")
 	}
 	g.mine, g.monitors = mine, all
 	var worldW int
