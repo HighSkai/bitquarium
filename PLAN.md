@@ -145,9 +145,9 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - **Shapes.** Use `canvas.Spline` + `canvas.Tube` for leaves, eelgrass ribbons, fins, driftwood and coral branches. Use `Shade` for
   lighting from the top left.
 - **Cleanup.** Every sprite ends with `Outline`, `Thin` and `Despeckle`, exactly like bitsai's parts.
-- **Grounding.** Everything is planted in the sand at a depth (x along the glass, z from back to front); nothing is stacked on
-  top of anything else. The substrate gives a height map, and only corals use the rock tops as ledges. Clownfish use their
-  anemone as a home point. Nothing floats and nothing clips.
+- **Grounding.** Plants are planted in the sand at a depth (x along the glass, z from back to front), and rocks never pile on
+  rocks. The substrate gives a height map. Rock tops are ledges where corals, and on freshwater stones moss, anubias and
+  ferns, grow. Clownfish use their anemone as a home point. Nothing floats and nothing clips.
 - **Sky and water.** A strip of sky with small drifting clouds sits above a rippling waterline. Sky and water are vertical
   gradients through their ramps with the in-between colors added, cross-hatched band to band with 4×4 Bayer dithering instead
   of smooth blending. This is the main 16-bit cue. Freshwater is tinted teal-green and reef is clear blue.
@@ -162,8 +162,12 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - Each freshwater screen is one of three styles: **iwagumi** (a main stone and companions all leaning the same way, crypts at
   their feet), **nature** (driftwood with ferns, anubias and moss at its foot, a sword clump at the other third) or **Dutch**
   (no hardscape, a sword centerpiece and crypt terraces).
-- Plants grow in clumps of one kind and one color. The back row is 3–5 clumps with gaps between them, and their heights follow
-  one outline across the screen: a U, a slope down from behind the focal point, or a mound behind it.
+- The back is two staggered rows. The far row holds the tallest plants and fades strongly toward the water; the near row is
+  shorter, clearer and only partly filled, standing in the far row's gaps. The kind and color change every 2–4 plants, a few
+  open gaps show the water, and heights follow one outline across the screen: a U, a slope down from behind the focal
+  point, or a mound behind it. Each plant's fade is jittered a little so neighbors don't melt together.
+- Midground plants are individual specimens in odd groups, spaced a plant-width apart and staggered forward and back.
+- Pebbles lie on the open sand: between the midground and the carpet, along the front edge, and drifted against the hardscape.
 - The front is a hairgrass carpet with an open sand path running back, pebbles along its edges.
 - Each screen has one focal point at about a third of its width, never in the center. The substrate slopes up toward the back.
 - Reef tanks have low, wide rock islands at the thirds (rocks side by side and front to back, never piled up), three coral kinds
