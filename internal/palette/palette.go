@@ -125,6 +125,10 @@ var mats = []Material{
 	{"silver", R("#FFFFFF", "#E4ECF2", "#B9C6D2", "#8796A6", "#5A6878", "#323C48")},
 	{"neon blue", Shifted("#2FB5F0")},
 
+	// sky above the waterline, deepest at the top
+	{"sky", Shifted("#5FAEE3")},
+	{"cloud", R("#FFFFFF", "#F4F8FC", "#E2EBF5", "#C9D6E6", "#A9BBD3", "#8A9DB8")},
+
 	// water, lightest slot at the surface
 	{"fresh water", Shifted("#2F7F7A")},
 	{"reef water", Shifted("#1E64B4")},

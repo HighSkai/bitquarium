@@ -145,23 +145,29 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - **Shapes.** Use `canvas.Spline` + `canvas.Tube` for leaves, eelgrass ribbons, fins, driftwood and coral branches. Use `Shade` for
   lighting from the top left.
 - **Cleanup.** Every sprite ends with `Outline`, `Thin` and `Despeckle`, exactly like bitsai's parts.
-- **Anchors.** Parts hand measured anchor points to the next part, like bitsai's pot → soil → trunk. The substrate gives a height map.
-  Rocks and wood sit on it and expose attach points. Java fern, anubias, moss, corals and anemones attach to those points.
-  Clownfish use their anemone as a home point. Nothing floats and nothing clips.
-- **Water.** A vertical gradient between ramp steps with 4×4 Bayer dithering instead of smooth blending. This is the main 16-bit cue.
-  Freshwater is tinted teal-green and reef is clear blue.
+- **Grounding.** Everything is planted in the sand at a depth (x along the glass, z from back to front); nothing is stacked on
+  top of anything else. The substrate gives a height map, and only corals use the rock tops as ledges. Clownfish use their
+  anemone as a home point. Nothing floats and nothing clips.
+- **Sky and water.** A strip of sky with small drifting clouds sits above a rippling waterline. Sky and water are vertical
+  gradients through their ramps with the in-between colors added, cross-hatched band to band with 4×4 Bayer dithering instead
+  of smooth blending. This is the main 16-bit cue. Freshwater is tinted teal-green and reef is clear blue.
 - **Depth.** Three layers: back, middle, front. The back layer is mixed about 40% toward the water color, the way things fade with
   distance underwater. Fish swim in all three layers, so they pass behind and in front of plants.
-- **Animation.** Sway is baked at startup as 8 frames per plant: each row is shifted sideways by a sine wave that grows with height.
-  Every frame gets the cleanup passes, so motion stays pixel-clean. At runtime, drawing is just choosing frames.
+- **Animation.** Each swaying plant is drawn at startup in 7 lean poses, every row shifted more the higher it sits. Each frame
+  a plant picks its pose from a "current": two slow waves rolling across the tank plus gusts of noise, with the plant's own
+  offset, so neighbors move alike but never in step and nothing loops.
 
 ### Aquascaping rules (a tank a fishkeeper would recognize)
 
-- Tall plants at the back, medium plants in the middle, a short carpet at the front. An open swimming lane through the middle.
-- The substrate slopes up toward the back.
-- Each screen gets one main focal point (a big stone or driftwood) at about one third of its width, never in the center.
-  Groups come in odd numbers.
-- Reef tanks have live-rock piles with caves and arches, open sand in front, and corals placed on the rock.
+- Each freshwater screen is one of three styles: **iwagumi** (a main stone and companions all leaning the same way, crypts at
+  their feet), **nature** (driftwood with ferns, anubias and moss at its foot, a sword clump at the other third) or **Dutch**
+  (no hardscape, a sword centerpiece and crypt terraces).
+- Plants grow in clumps of one kind and one color. The back row is 3–5 clumps with gaps between them, and their heights follow
+  one outline across the screen: a U, a slope down from behind the focal point, or a mound behind it.
+- The front is a hairgrass carpet with an open sand path running back, pebbles along its edges.
+- Each screen has one focal point at about a third of its width, never in the center. The substrate slopes up toward the back.
+- Reef tanks have low, wide rock islands at the thirds (rocks side by side and front to back, never piled up), three coral kinds
+  in one color each on the rock tops, sea fans, staghorn and caulerpa in clumps along the back, and colonies on the open sand.
 
 ## Reference species
 
@@ -173,8 +179,13 @@ The body is darker on top and lighter underneath (countershading), like real fis
 
 | Species | Zone | Shape and marks | Behavior |
 | --- | --- | --- | --- |
-| Neon / cardinal tetra | middle | slender, ~8 px; electric-blue side stripe; red lower rear (cardinal: red belly all the way) | schools of 6–12 |
+| Neon / cardinal tetra | middle | slender, ~8 px; electric-blue side stripe; red lower rear (cardinal: red belly all the way) | schools of 5–8 |
 | Harlequin rasbora | middle | deeper body; copper with a black wedge at the rear | schools |
+| Zebra danio | top | slender, gold with blue lengthwise stripes | fast; schools |
+| Rummy-nose tetra | middle | silver with a red head | schools |
+| Cherry barb, platy, dalmatian molly | everywhere | small, chunky livebearers and barbs in red, orange, yellow, blue or spotted white | potter about on their own |
+| Pearl gourami, German blue ram | middle, low | gourami with feelers and pearl spots; small yellow cichlid with blue speckles | the ram keeps a home spot |
+| Kuhli loach, bristlenose pleco | bottom | eel-like orange with black bands; flat dark pleco with pale spots | forage along the sand |
 | Guppy | top–middle | small body, big fan or veil tail in bright mixed colors | loose groups |
 | Betta | top–middle | stocky body with huge flowing fins; one jewel color | one per tank, slow hovering |
 | Angelfish | middle | tall triangle; long dorsal, anal and thread-like pelvic fins; silver with 3–4 black bars | slow gliding, often in pairs |
@@ -182,7 +193,16 @@ The body is darker on top and lighter underneath (countershading), like real fis
 | Hatchetfish | top | flat back, deep keel-shaped belly; silver | stays just under the surface |
 | Corydoras | bottom | arched back, flat belly, barbels; bronze or speckled | groups pick along the sand and sometimes dart up for air |
 | Otocinclus | on leaves and glass | small; dark side stripe | clings to leaves and slides along |
-| Cherry shrimp, nerite snail | bottom, rocks | tiny red shrimp; striped round shell | walk / crawl slowly |
+
+Rare and big (2–3× the size of the others; about one tank in three gets one):
+
+| Species | Zone | Shape and marks |
+| --- | --- | --- |
+| Discus | middle | tall round disc with wavy lines, in blue, red, coral or yellow |
+| Oscar | middle–low | big olive cichlid with orange marbling |
+| Clown loach | bottom | orange with three thick black bands |
+| Silver arowana | just under the surface | long, flat-backed and silver, fins set far back |
+| Common pleco | bottom | big brown catfish with ochre spots and a tall dorsal |
 
 ### Reef fish
 
@@ -195,7 +215,13 @@ The body is darker on top and lighter underneath (countershading), like real fis
 | Green chromis | middle | small, forked tail; blue-green | schools |
 | Firefish goby | low | slender with a tall front fin; white front fading to red-orange tail | hovers over its burrow and darts in |
 | Mandarin dragonet | bottom | small and round; swirls of blue and orange | slow hops over rock |
-| Cleaner shrimp | rocks | red and white stripes, long white antennae | walks on rock |
+| Powder blue tang | open water | light blue with a black face and white tail | cruises |
+| Six-line wrasse, flame angelfish | near rocks | blue-violet with orange stripes; red-orange with black bands | keep near home |
+| Banggai cardinal | middle | silver with black bars, tall fins | hangs in the water |
+| Yellow watchman goby, bicolor blenny | bottom, low | yellow with blue spots; purple-blue front, orange rear | sit near home |
+
+Rare and big: emperor angelfish (blue with yellow stripes), Moorish idol (white, two black bands, yellow tail end, tall dorsal),
+lionfish (white with dark red bands) and porcupine puffer (round, spotted).
 
 ### Freshwater plants and hardscape
 
@@ -205,9 +231,9 @@ The body is darker on top and lighter underneath (countershading), like real fis
 | Cabomba / red stem plants | back | upright stems with a pair of fine, fan-shaped leaves at each node; green or red |
 | Amazon sword | middle (centerpiece) | rosette of broad, pointed leaves on stalks |
 | Cryptocoryne | middle–front | low rosette of wavy, bronze-green leaves |
-| Java fern | on wood or rock | blade-shaped leaves with wavy edges, growing from a rhizome that is attached, not planted |
-| Anubias | on wood or rock | dark, glossy oval leaves on a rhizome; barely sways |
-| Java moss | on wood or rock | fuzzy dark clumps |
+| Java fern | at the foot of the wood | blade-shaped leaves with wavy edges from a rhizome |
+| Anubias | at the foot of the wood | dark, glossy oval leaves on short stalks; barely sways |
+| Java moss | at the foot of the wood | fuzzy dark mounds |
 | Dwarf hairgrass | front carpet | dense tufts of thin blades |
 | Marimo moss ball | front | round fuzzy ball on the sand |
 | Stones | — | grey-blue angular stones; one main stone at a third of the screen |
@@ -217,7 +243,7 @@ The body is darker on top and lighter underneath (countershading), like real fis
 
 | Coral | How it is drawn |
 | --- | --- |
-| Live rock | stacked lumpy blobs with purple coralline patches; caves and arches |
+| Live rock | faceted rocks with purple coralline patches, set side by side in low islands |
 | Staghorn (Acropora) | branching tree of `Tube` strokes with lighter growing tips |
 | Brain coral | dome with a winding groove pattern |
 | Mushroom coral | flat discs on rock |
@@ -232,7 +258,8 @@ The body is darker on top and lighter underneath (countershading), like real fis
 - **Bubbles.** An air-stone column in some tanks, tiny oxygen bubbles rising off plant leaves (pearling), and the odd bubble from a fish.
   Bubbles wobble as they rise, speed up, and pop in two frames at the surface.
 - **Light rays.** 3–6 slanted, dithered beams from the surface that slowly drift and pulse.
-- **Surface.** A wavy highlight line, 4 frames looping.
+- **Sky and waterline.** 2–4 small pixel clouds drift across the sky strip. The waterline is a bright crest with sky above
+  and water below, rippling over 4 frames.
 - **Particles.** Slowly drifting specks, which make the water look deep for almost no cost.
 - **Caustics** (the moving light pattern on the sand) come later, in milestone 7.
 
@@ -243,10 +270,13 @@ Each fish has a few simple states. There is no physics engine.
 - **Cruise.** Steer toward a wander target inside the species' depth band.
 - **Hover.** Slow down and flutter the fins.
 - **Dart.** A short burst of speed.
-- **School.** Simple flocking within a species: keep apart, swim the same way, stay close.
+- **School.** Only schooling species (tetras, rasboras, danios, hatchetfish, chromis) school, and a real school turns up in
+  only about 40% of tanks; the rest of the stock is a few each of many species. School members hold loose spots behind a
+  leader, and now and then one wanders off on its own for a while before rejoining. Everyone else keeps to themselves,
+  even fish of the same species.
 - **Forage** (bottom fish). Skitter along the sand and pause.
-- **Graze** (otocinclus, tangs). Stick to leaves or rock.
-- **Home** (clownfish, gramma, goby). Stay within a radius of the anemone, cave or burrow.
+- **Graze** (otocinclus). Slide slowly along the front glass.
+- **Home** (clownfish, gramma, goby, blenny, wrasse, ram). Stay within a radius of the anemone or their own spot.
 
 A fish turns around with 1–2 squashed turn frames instead of flipping instantly. The tail wags over 4 frames.
 The glass at the far left and far right of the whole tank is the only wall. Bezels between monitors are not walls.

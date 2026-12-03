@@ -1,4 +1,4 @@
-// Package tank lays out one pane's aquarium from the seed: water, sand,
+// Package tank lays out one pane's aquarium from the seed: sky, water, sand,
 // hardscape and plants, placed the way an aquascaper would.
 //
 // Each pane composes only its own screen, seeded by the seed and its place in
@@ -21,22 +21,24 @@ import (
 type Pane struct{ W, H, X, World int }
 
 type Item struct {
-	Img          *image.RGBA
-	X, Y         int     // top-left, in pane pixels
-	Z            float64 // 0 at the back glass, 1 at the front: the draw order
+	Img          *image.RGBA   // as it stands still
+	Poses        []*image.RGBA // leaning fully left to fully right; nil if it doesn't sway
+	PoseX        int           // how much wider each side a pose is than Img
+	X, Y         int           // Img's top-left, in pane pixels
+	Z            float64       // 0 at the back glass, 1 at the front: the draw order
 	Kind         string
-	RootX, RootY int     // where it is planted, in pane pixels
-	Sway         float64 // how far its tip sways, in pixels
-	OnSand       bool    // planted in the sand rather than on rock or wood
-	Clipped      bool    // its generator drew past its canvas (an art bug)
+	RootX, RootY int  // where it is planted, in pane pixels
+	OnSand       bool // planted in the sand rather than on rock
+	Clipped      bool // its generator drew past its canvas (an art bug)
 }
 
 type Tank struct {
 	Pane
 	Reef  bool
-	Water *image.RGBA
-	Items []Item  // back to front
-	Stone *[2]int // where an air stone bubbles from, if there is one
+	SkyH  int         // rows of sky above the waterline
+	Water *image.RGBA // sky and water
+	Items []Item      // back to front; the first is the sand
+	Stone *[2]int     // where an air stone bubbles from, if there is one
 	seed  uint64
 }
 
@@ -59,14 +61,27 @@ func (t *Tank) Ground(x int, z float64) int {
 	return top + int(z*float64(t.H-top)*0.8)
 }
 
+// AnemoneX is where the clownfishes' anemone sits in a reef world worldW pixels
+// wide. The tank and the fish both need it, so it comes from the seed alone.
+func AnemoneX(seed uint64, worldW int) int {
+	return int(float64(worldW) * (0.2 + 0.3*(hash(seed, 77)+1)))
+}
+
 func Build(seed uint64, reef bool, p Pane, density float64) *Tank {
 	r := rand.New(rand.NewPCG(seed, uint64(int64(p.X))))
 	wr := palette.Mat(palette.ID("fresh water"))
 	if reef {
 		wr = palette.Mat(palette.ID("reef water"))
 	}
-	t := &Tank{Pane: p, Reef: reef, Water: water(p.W, p.H, wr), seed: seed}
-	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H) * 0.85}
+	skyH := max(8, int(float64(p.H)*0.075))
+	t := &Tank{Pane: p, Reef: reef, SkyH: skyH, Water: water(p.W, p.H, skyH, wr), seed: seed}
+	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H-skyH) * 0.85}
+	b.focal = p.W / 3
+	if r.IntN(2) == 0 {
+		b.focal = p.W * 2 / 3
+	}
+	b.focal += int(between(r, -0.03, 0.03) * float64(p.W))
+	b.lean = float64(sign(r)) * between(r, 0.15, 0.35)
 	if reef {
 		b.reef(density)
 	} else {
@@ -81,10 +96,12 @@ type builder struct {
 	r      *rand.Rand
 	fog    color.RGBA
 	waterH float64 // the height of open water, which sizes everything
+	focal  int     // the focal point, at a third of the screen
+	lean   float64 // the way every stone leans
 	attach []anchor
 }
 
-// anchor is a ledge or fork on hardscape where a plant can be tied.
+// anchor is a ledge on rock where a coral can grow.
 type anchor struct {
 	x, y int
 	z    float64
@@ -102,21 +119,20 @@ func (b *builder) plant(kind string, s art.Sprite, x int, z float64) Item {
 	return it
 }
 
-// AnemoneX is where the clownfishes' anemone sits in a reef world worldW pixels
-// wide. The tank and the fish both need it, so it comes from the seed alone.
-func AnemoneX(seed uint64, worldW int) int {
-	return int(float64(worldW) * (0.2 + 0.3*(hash(seed, 77)+1)))
-}
-
 func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
 	fog := 0.0
 	if z < 0.3 {
 		fog = (0.3 - z) / 0.3 * 0.45
 	}
-	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y,
-		Sway: swayPerPixel[kind] * float64(s.C.H), Clipped: s.C.Clipped}
+	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y, Clipped: s.C.Clipped}
 	if it.X < 0 || it.X+s.C.W > b.W {
 		return it // wider than the screen: leave it out
+	}
+	if amp := swayPerPixel[kind] * float64(s.C.H); amp >= 0.5 {
+		it.PoseX = int(math.Ceil(amp))
+		for i := range Poses {
+			it.Poses = append(it.Poses, lean(it.Img, it.RootY-it.Y, amp, float64(i)/float64(Poses-1)*2-1))
+		}
 	}
 	b.Items = append(b.Items, it)
 	for _, a := range s.Attach {
@@ -125,212 +141,250 @@ func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
 	return it
 }
 
+// grow draws one plant or coral of kind at size h in the clump's colors.
+func (b *builder) grow(kind string, h float64, mat, mat2 uint8) art.Sprite {
+	r := b.r
+	switch kind {
+	case "vallisneria":
+		return art.Vallisneria(r, h, mat)
+	case "stem":
+		return art.StemPlant(r, h, mat, mat2)
+	case "sword":
+		return art.Sword(r, h, mat)
+	case "crypt":
+		return art.Crypt(r, h, mat)
+	case "fern":
+		return art.JavaFern(r, h, mat)
+	case "anubias":
+		return art.Anubias(r, h, mat)
+	case "moss":
+		return art.Moss(r, h, mat)
+	case "hairgrass":
+		return art.Hairgrass(r, h, mat)
+	case "staghorn":
+		return art.Staghorn(r, h, mat, mat2)
+	case "brain":
+		return art.Brain(r, h, mat)
+	case "mushrooms":
+		return art.Mushrooms(r, h, mat)
+	case "zoanthids":
+		return art.Zoanthids(r, h, mat, mat2)
+	case "toadstool":
+		return art.Toadstool(r, h, mat)
+	case "seafan":
+		return art.SeaFan(r, h, mat)
+	case "caulerpa":
+		return art.Caulerpa(r, h, mat)
+	}
+	panic("tank: no plant called " + kind)
+}
+
+// colors picks a clump's colors: its main color and, for two-tone kinds, the second.
+func (b *builder) colors(kind string) (uint8, uint8) {
+	if kind == "zoanthids" {
+		return art.Pick(b.r, "zoa rim"), art.Pick(b.r, "zoa middle")
+	}
+	mat := art.Pick(b.r, kind)
+	switch kind {
+	case "stem":
+		if b.r.IntN(3) == 0 {
+			return mat, art.Pick(b.r, "stem tip") // red-topped rotala
+		}
+		return mat, mat
+	case "staghorn":
+		return mat, art.Pick(b.r, "staghorn tip")
+	}
+	return mat, mat
+}
+
+// clump plants n of one kind in one color around x, spread over width, at
+// depth z to z+0.1, the tallest in the middle.
+func (b *builder) clump(kind string, n int, x, width int, z, h float64) {
+	mat, mat2 := b.colors(kind)
+	for i := range n {
+		u := 0.5
+		if n > 1 {
+			u = float64(i) / float64(n-1)
+		}
+		px := x + int((u-0.5)*float64(width)+between(b.r, -2, 2))
+		ph := h * (0.7 + 0.3*math.Sin(math.Pi*u)) * between(b.r, 0.9, 1.05)
+		b.plant(kind, b.grow(kind, ph, mat, mat2), px, z+between(b.r, 0, 0.1))
+	}
+}
+
+// backRow lines the back glass with clumps of tall plants. Their heights
+// follow shape(u) across the screen, so the outline is one deliberate curve,
+// and small gaps between clumps keep it from reading as a wall.
+func (b *builder) backRow(kinds []string, spacing, low, high, density float64, shape func(u float64) float64) {
+	r, W := b.r, float64(b.W)
+	n := 3 + r.IntN(2)
+	if b.W > 450 {
+		n++
+	}
+	weights := make([]float64, n)
+	total := 0.0
+	for i := range weights {
+		weights[i] = between(r, 0.7, 1.3)
+		total += weights[i]
+	}
+	gap, x := W*0.05, W*0.02
+	for i, wgt := range weights {
+		width := (W*0.96 - gap*float64(n-1)) * wgt / total
+		kind := kinds[i%len(kinds)]
+		mat, mat2 := b.colors(kind)
+		step := spacing / density
+		for px := x; px <= x+width; px += step * between(r, 0.8, 1.2) {
+			h := b.waterH * (low + (high-low)*shape(px/W)) * between(r, 0.92, 1.04)
+			b.plant(kind, b.grow(kind, h, mat, mat2), int(px), between(r, 0, 0.14))
+		}
+		x += width + gap
+	}
+}
+
+// shape picks the back row's outline: a U, a slope down from behind the
+// focal point, or a mound behind it.
+func (b *builder) shape() func(u float64) float64 {
+	uf := float64(b.focal) / float64(b.W)
+	switch b.r.IntN(3) {
+	case 0:
+		return func(u float64) float64 { return math.Pow(math.Abs(2*u-1), 1.2) }
+	case 1:
+		return func(u float64) float64 { return 1 - math.Abs(u-uf)/max(uf, 1-uf) }
+	}
+	return func(u float64) float64 { return 0.25 + 0.75*math.Exp(-math.Pow((u-uf)*3, 2)) }
+}
+
 func (b *builder) freshwater(density float64) {
 	r, W := b.r, b.W
 	sand := []string{"sand", "aquasoil"}[r.IntN(2)]
-	sub := art.Substrate(r, W, b.SandTop, palette.ID(sand), []uint8{palette.ID("stone"), palette.ID("slate"), palette.ID("ochre"), palette.ID("pumice")})
-	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, 0), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
+	b.sand(palette.ID(sand), []uint8{palette.ID("stone"), palette.ID("slate"), palette.ID("ochre"), palette.ID("pumice")})
+	other := W - b.focal
+	seiryu := palette.ID("seiryu")
 
-	// Hardscape: one focal point at a third of the screen, never the middle.
-	focal := W / 3
-	if r.IntN(2) == 0 {
-		focal = W * 2 / 3
-	}
-	focal += int(between(r, -0.04, 0.04) * float64(W))
-	var span int // how wide the hardscape group is
-	if r.IntN(2) == 0 {
-		// Iwagumi: a tall main stone and smaller ones around it, odd numbers in all.
-		stone := palette.ID("seiryu")
-		mw := b.waterH * between(r, 0.3, 0.45)
-		b.plant("rock", art.Rock(r, mw, mw*between(r, 0.75, 1.15), stone), focal, 0.45)
-		for i := range 2 + 2*r.IntN(2) {
-			k := between(r, 0.35, 0.7)
-			off := (float64(i/2)*0.6 + between(r, 0.5, 0.9)) * mw * float64(1-2*(i%2))
-			b.plant("rock", art.Rock(r, mw*k, mw*k*between(r, 0.6, 1), stone), focal+int(off), between(r, 0.3, 0.75))
+	switch r.IntN(3) {
+	case 0: // Iwagumi: a main stone and its companions, all leaning one way, crypts at their feet
+		b.backRow([]string{"vallisneria", "stem"}, 14, 0.3, 0.8, density, b.shape())
+		mw := b.waterH * between(r, 0.3, 0.4)
+		b.plant("rock", art.Rock(r, mw, mw*between(r, 0.95, 1.2), b.lean, seiryu), b.focal, 0.45)
+		side := float64(sign(r))
+		for i, d := range []float64{0.75, -0.6, 1.35, -1.1}[:2+2*r.IntN(2)] {
+			k := []float64{0.6, 0.5, 0.4, 0.35}[i]
+			b.plant("rock", art.Rock(r, mw*k, mw*k*between(r, 0.8, 1.1), b.lean, seiryu), b.focal+int(d*side*mw), 0.35+0.25*float64(i%2))
 		}
-		span = int(mw * 1.6)
-	} else {
+		b.clump("crypt", 3, b.focal-int(side*mw*0.9), int(mw*0.6), 0.62, b.waterH*0.16)
+		if density >= 1 {
+			b.clump("crypt", 2, b.focal+int(side*mw*1.2), int(mw*0.4), 0.62, b.waterH*0.13)
+		}
+	case 1: // Nature: driftwood with ferns, anubias and moss at its feet, a sword clump at the other third
+		b.backRow([]string{"stem", "vallisneria"}, 14, 0.3, 0.8, density, b.shape())
 		wood := palette.ID([]string{"driftwood", "deadwood"}[r.IntN(2)])
-		it := b.plant("wood", art.Wood(r, b.waterH*between(r, 0.45, 0.65), wood), focal, 0.4)
-		for range 1 + r.IntN(2) {
-			k := b.waterH * between(r, 0.08, 0.14)
-			b.plant("rock", art.Rock(r, k, k*0.8, palette.ID("seiryu")), focal+int(between(r, -0.5, 0.5)*float64(it.Img.Rect.Dx())), between(r, 0.5, 0.7))
+		it := b.plant("wood", art.Wood(r, b.waterH*between(r, 0.45, 0.6), wood), b.focal, 0.4)
+		reach := it.Img.Rect.Dx() / 3
+		b.plant("rock", art.Rock(r, b.waterH*0.1, b.waterH*0.08, b.lean, seiryu), b.focal+reach/2, 0.5)
+		b.clump("fern", 2, b.focal-reach, reach/2, 0.5, b.waterH*0.2)
+		b.clump("anubias", 2, b.focal+reach, reach/2, 0.55, b.waterH*0.11)
+		b.clump("moss", 2, b.focal, reach, 0.6, b.waterH*0.1)
+		b.clump("sword", 3, other, int(b.waterH*0.4), 0.42, b.waterH*0.4)
+	default: // Dutch: no hardscape, a sword centerpiece and crypt terraces
+		b.backRow([]string{"stem", "vallisneria", "stem"}, 11, 0.3, 0.8, density, b.shape())
+		b.clump("sword", 3, b.focal, int(b.waterH*0.45), 0.4, b.waterH*0.46)
+		b.clump("crypt", 4, other, int(b.waterH*0.5), 0.5, b.waterH*0.2)
+		if density >= 1 {
+			b.clump("crypt", 3, (b.focal+other)/2, int(b.waterH*0.3), 0.55, b.waterH*0.15)
 		}
-		span = it.Img.Rect.Dx() / 2
 	}
 
-	// Back row: grass and stems along the back glass, in runs of the same plant,
-	// shaped either as a U (tall at the sides) or a slope down from behind the focal point.
-	shape := func(u float64) float64 { return math.Pow(math.Abs(2*u-1), 1.2) }
+	// Front: a hairgrass carpet with an open sand path running back between the groups.
+	path := (b.focal + other) / 2
 	if r.IntN(2) == 0 {
-		uf := float64(focal) / float64(W)
-		shape = func(u float64) float64 { return 1 - math.Abs(u-uf)/max(uf, 1-uf) }
+		path = other
 	}
-	n := max(3, int(float64(W)/26*density))
-	stems := r.IntN(2) == 0
-	for i := range n {
-		if r.IntN(10) < 3 {
-			stems = !stems
+	pathW := int(float64(W) * between(r, 0.08, 0.14))
+	grass := art.Pick(r, "hairgrass")
+	step := 6 / density
+	for x := float64(W) * 0.02; x < float64(W)*0.98; x += step * between(r, 0.7, 1.3) {
+		if d := math.Abs(x - float64(path)); d < float64(pathW)/2 || d < float64(pathW) && r.IntN(2) == 0 {
+			continue // keep the path open, with a ragged edge
 		}
-		if r.IntN(5) == 0 {
-			continue // a gap, so the back isn't a wall
-		}
-		u := (float64(i) + 0.5 + between(r, -0.4, 0.4)) / float64(n)
-		x := int(u * float64(W))
-		h := b.waterH * (0.3 + 0.55*shape(u)) * between(r, 0.85, 1.1)
-		if stems {
-			b.plant("stem", art.StemPlant(r, h), x, between(r, 0, 0.12))
-		} else {
-			b.plant("vallisneria", art.Vallisneria(r, h), x, between(r, 0, 0.12))
-		}
+		b.plant("hairgrass", art.Hairgrass(r, b.waterH*between(r, 0.04, 0.08), grass), int(x), between(r, 0.78, 0.95))
 	}
-
-	// Middle: swords and crypts flanking the hardscape and at the other third.
-	for i := range max(1, int(math.Round(3*density))) {
-		x := focal + int(float64(1-2*(i%2))*(float64(span)/2+between(r, 4, 18)))
-		if i == 2 {
-			x = W - focal
-		}
-		if r.IntN(3) > 0 {
-			b.plant("sword", art.Sword(r, b.waterH*between(r, 0.3, 0.5)), x, between(r, 0.35, 0.6))
-		} else {
-			b.plant("crypt", art.Crypt(r, b.waterH*between(r, 0.12, 0.2)), x, between(r, 0.4, 0.65))
-		}
+	for i := range 2 + r.IntN(3) { // pebbles along the path's edges
+		k := between(r, 4, 7)
+		x := path + (2*(i%2)-1)*pathW/2 + r.IntN(7) - 3
+		b.plant("pebble", art.Rock(r, k, k*0.7, between(r, -0.3, 0.3), palette.ID([]string{"seiryu", "stone", "slate"}[r.IntN(3)])), x, between(r, 0.8, 0.95))
 	}
-
-	// Plants tied to the hardscape.
-	r.Shuffle(len(b.attach), func(i, j int) { b.attach[i], b.attach[j] = b.attach[j], b.attach[i] })
-	for _, a := range b.attach[:min(len(b.attach), 1+int(2*density))] {
-		switch k := r.IntN(10); {
-		case k < 4:
-			b.place("fern", art.JavaFern(r, b.waterH*between(r, 0.12, 0.2)), a.x, a.y, a.z)
-		case k < 7:
-			b.place("anubias", art.Anubias(r, b.waterH*between(r, 0.08, 0.12)), a.x, a.y, a.z)
-		default:
-			b.place("moss", art.Moss(r, b.waterH*between(r, 0.08, 0.14)), a.x, a.y, a.z)
-		}
+	if r.IntN(3) == 0 {
+		b.plant("marimo", art.Marimo(r, between(r, 2.5, 4)), path+r.IntN(pathW+1)-pathW/2, 0.9)
 	}
-
-	// Front: carpet patches, moss balls and pebbles.
-	for range max(1, int(math.Round(2*density))) {
-		cx := r.IntN(W)
-		for range 4 + int(float64(r.IntN(6))*density) {
-			b.plant("hairgrass", art.Hairgrass(r, b.waterH*between(r, 0.04, 0.08)), cx+int(between(r, -0.06, 0.06)*float64(W)), between(r, 0.75, 0.95))
-		}
-	}
-	for range r.IntN(3) {
-		b.plant("marimo", art.Marimo(r, between(r, 2.5, 4.5)), r.IntN(W), between(r, 0.8, 0.95))
-	}
-	if r.IntN(2) == 0 { // an air stone, away from the focal point
-		it := b.plant("airstone", art.Rock(r, 6, 3.5, palette.ID("slate")), W-focal+int(between(r, -0.1, 0.1)*float64(W)), between(r, 0.5, 0.7))
+	if r.IntN(2) == 0 { // an air stone tucked in a back corner
+		x := int(float64(W) * []float64{0.05, 0.95}[r.IntN(2)])
+		it := b.plant("airstone", art.Rock(r, 6, 3.5, 0, palette.ID("slate")), x, 0.16)
 		b.Stone = &[2]int{it.RootX, it.Y}
-	}
-	for range 2 + r.IntN(3) {
-		k := between(r, 4, 8)
-		b.plant("pebble", art.Rock(r, k, k*0.7, palette.ID([]string{"seiryu", "stone", "slate"}[r.IntN(3)])), r.IntN(W), between(r, 0.7, 0.95))
 	}
 }
 
 func (b *builder) reef(density float64) {
 	r, W := b.r, b.W
-	sub := art.Substrate(r, W, b.SandTop, palette.ID("aragonite"), []uint8{palette.ID("pumice"), palette.ID("crackle white"), palette.ID("stone"), palette.ID("coralline")})
-	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, 0), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
+	b.sand(palette.ID("aragonite"), []uint8{palette.ID("pumice"), palette.ID("crackle white"), palette.ID("stone"), palette.ID("coralline")})
+	other := W - b.focal
 
-	// Rockwork: a pile at the focal third, sometimes a smaller one at the other.
-	focal := W / 3
-	if r.IntN(2) == 0 {
-		focal = W * 2 / 3
-	}
-	piles := []int{focal}
-	if r.IntN(2) == 0 {
-		piles = append(piles, W-focal)
-	}
-	for pi, px := range piles {
-		scale := []float64{1, 0.6}[pi]
-		bw := b.waterH * between(r, 0.26, 0.36) * scale
-		n := 2 + r.IntN(3)
-		x := float64(px) - float64(n-1)*bw*0.4
-		arch := r.IntN(2) == 0
-		var bases []Item
+	// Back: clumps of sea fans, staghorn and caulerpa along the back glass.
+	kinds := []string{"seafan", "staghorn", "caulerpa"}
+	r.Shuffle(len(kinds), func(i, j int) { kinds[i], kinds[j] = kinds[j], kinds[i] })
+	b.backRow(kinds, 30, 0.2, 0.5, density, b.shape())
+
+	// Rock: low, wide islands at the thirds, rocks side by side and front to back, never piled up.
+	island := func(cx int, scale float64) {
+		n := 3 + r.IntN(3)
+		span := b.waterH * 0.95 * scale
 		for i := range n {
-			if arch && i == n/2 {
-				x += bw * 0.6 // a gap for the arch to span
+			u := float64(i)/float64(n-1) - 0.5
+			w := b.waterH * between(r, 0.28, 0.38) * scale * (1 - 0.4*math.Abs(u))
+			h, z := w*between(r, 0.55, 0.8), between(r, 0.48, 0.58)
+			if i%2 == 1 { // the back rocks stand a little taller
+				h, z = h*1.25, between(r, 0.32, 0.4)
 			}
-			bases = append(bases, b.plant("rock", art.LiveRock(r, bw*between(r, 0.8, 1.2), bw*between(r, 0.7, 1.05)), int(x), between(r, 0.4, 0.55)))
-			x += bw * 0.8
-		}
-		if arch {
-			left, right := bases[n/2-1], bases[n/2]
-			span := float64(right.RootX-left.RootX) * 0.9
-			b.place("rock", art.LiveRock(r, span, bw*0.4), (left.RootX+right.RootX)/2, max(left.Y, right.Y)+int(bw*0.25), 0.56)
-		}
-		// smaller rocks stacked on the highest ledges
-		for range 2 + r.IntN(3) {
-			if len(b.attach) == 0 {
-				break
-			}
-			a := b.attach[r.IntN(len(b.attach))]
-			k := bw * between(r, 0.45, 0.7)
-			b.place("rock", art.LiveRock(r, k, k*0.75), a.x, a.y+2, a.z+0.02)
+			b.plant("rock", art.LiveRock(r, w, h, b.lean), cx+int(u*span), z)
 		}
 	}
+	island(b.focal, 1)
+	if r.IntN(10) < 6 {
+		island(other, 0.6)
+	}
 
-	// Corals on the rock.
+	// Corals on the rock tops: three kinds per tank, one color each.
+	coral := []string{"staghorn", "brain", "mushrooms", "zoanthids", "toadstool", "seafan"}
+	r.Shuffle(len(coral), func(i, j int) { coral[i], coral[j] = coral[j], coral[i] })
+	var looks [3][2]uint8
+	for i := range looks {
+		looks[i][0], looks[i][1] = b.colors(coral[i])
+	}
+	size := map[string]float64{"staghorn": 0.24, "brain": 0.11, "mushrooms": 0.11, "zoanthids": 0.1, "toadstool": 0.17, "seafan": 0.26}
 	r.Shuffle(len(b.attach), func(i, j int) { b.attach[i], b.attach[j] = b.attach[j], b.attach[i] })
-	for _, a := range b.attach[:min(len(b.attach), 4+int(6*density))] {
-		switch k := r.IntN(20); {
-		case k < 5:
-			b.place("staghorn", art.Staghorn(r, b.waterH*between(r, 0.16, 0.28)), a.x, a.y, a.z)
-		case k < 8:
-			b.place("brain", art.Brain(r, b.waterH*between(r, 0.08, 0.13)), a.x, a.y, a.z)
-		case k < 11:
-			b.place("mushrooms", art.Mushrooms(r, b.waterH*between(r, 0.08, 0.13)), a.x, a.y, a.z)
-		case k < 15:
-			b.place("zoanthids", art.Zoanthids(r, b.waterH*between(r, 0.07, 0.12)), a.x, a.y, a.z)
-		case k < 18:
-			b.place("toadstool", art.Toadstool(r, b.waterH*between(r, 0.12, 0.2)), a.x, a.y, a.z)
-		default:
-			b.place("seafan", art.SeaFan(r, b.waterH*between(r, 0.18, 0.3)), a.x, a.y, a.z)
-		}
-	}
-
-	// Back: sea fans, caulerpa and staghorn along the back glass, with gaps.
-	n := max(2, int(float64(W)/32*density))
-	for i := range n {
-		if r.IntN(4) == 0 {
-			continue
-		}
-		x := int((float64(i) + 0.5 + between(r, -0.4, 0.4)) / float64(n) * float64(W))
-		z := between(r, 0, 0.15)
-		switch r.IntN(3) {
-		case 0:
-			b.plant("seafan", art.SeaFan(r, b.waterH*between(r, 0.35, 0.6)), x, z)
-		case 1:
-			b.plant("caulerpa", art.Caulerpa(r, b.waterH*between(r, 0.15, 0.3)), x, z)
-		default:
-			b.plant("staghorn", art.Staghorn(r, b.waterH*between(r, 0.25, 0.4)), x, z)
-		}
+	for i, a := range b.attach[:min(len(b.attach), 3+int(5*density))] {
+		k := coral[i%3]
+		b.place(k, b.grow(k, b.waterH*size[k]*between(r, 0.8, 1.2), looks[i%3][0], looks[i%3][1]), a.x, a.y, a.z)
 	}
 
 	// The anemone, if it falls on this screen.
 	if ax := AnemoneX(b.seed, b.World) - b.X; ax >= 8 && ax < W-8 {
-		b.plant("anemone", art.Anemone(r, b.waterH*between(r, 0.12, 0.16)), ax, 0.65)
+		b.plant("anemone", art.Anemone(r, b.waterH*between(r, 0.12, 0.16), art.Pick(r, "anemone")), ax, 0.66)
 	}
 
-	// Front: rubble topped with zoanthids or mushrooms, and the odd brain coral on the sand.
-	for range 1 + int(2*density) {
-		k := between(r, 5, 9)
-		z := between(r, 0.75, 0.95)
-		it := b.plant("pebble", art.LiveRock(r, k, k*0.6), r.IntN(W), z)
-		if r.IntN(2) == 0 {
-			b.place("zoanthids", art.Zoanthids(r, k*1.2), it.RootX, it.Y+2, z+0.01)
-		} else {
-			b.place("mushrooms", art.Mushrooms(r, k*1.2), it.RootX, it.Y+2, z+0.01)
-		}
+	// Front: a couple of colonies of zoanthids and mushrooms on the open sand.
+	for range 1 + int(density) {
+		k := []string{"zoanthids", "mushrooms"}[r.IntN(2)]
+		b.clump(k, 2+r.IntN(2), r.IntN(W), int(b.waterH*0.18), 0.8, b.waterH*0.1)
 	}
 	if r.IntN(2) == 0 {
-		b.plant("brain", art.Brain(r, b.waterH*between(r, 0.07, 0.1)), r.IntN(W), between(r, 0.8, 0.95))
+		b.plant("brain", art.Brain(r, b.waterH*between(r, 0.08, 0.11), art.Pick(r, "brain")), r.IntN(W), between(r, 0.8, 0.92))
 	}
+}
+
+// sand lays the substrate band; it is always the first item.
+func (b *builder) sand(mat uint8, pebbles []uint8) {
+	sub := art.Substrate(b.r, b.W, b.SandTop, mat, pebbles)
+	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, 0), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
 }
 
 // LayerZ is the depth fish in each layer swim at, for finding the sand under them.
@@ -344,7 +398,7 @@ func (t *Tank) Fog() color.RGBA {
 	return palette.Mat(palette.ID("fresh water"))[palette.Base]
 }
 
-// Render draws the tank into one image, for tests and contact sheets.
+// Render draws the tank into one image, standing still, for tests and contact sheets.
 func (t *Tank) Render() *image.RGBA {
 	out := image.NewRGBA(t.Water.Rect)
 	draw.Draw(out, out.Rect, t.Water, image.Point{}, draw.Src)
@@ -354,24 +408,35 @@ func (t *Tank) Render() *image.RGBA {
 	return out
 }
 
-// water fills w×h with the ramp from light at the surface to deep at the
-// floor: flat bands of each color with a dithered seam between them.
-func water(w, h int, r *palette.Ramp) *image.RGBA {
-	stops := []color.RGBA{r[palette.Light], r[palette.Base], r[palette.Shade], r[palette.Deep]}
+// water paints the sky above the waterline and the water below it. Each runs
+// through its ramp with in-between colors added, every band cross-hatched
+// into the next with ordered dithering.
+func water(w, h, skyH int, r *palette.Ramp) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		pos := float64(y) / float64(max(h-1, 1)) * float64(len(stops)-1)
-		i := min(int(pos), len(stops)-2)
-		mix := min(1, max(0, (pos-float64(i)-0.5)*2+0.5)) // the middle half of each band dithers, the rest is flat
-		for x := range w {
-			c := stops[i]
-			if art.Dither(x, y, mix) {
-				c = stops[i+1]
+	sky := palette.Mat(palette.ID("sky"))
+	fill := func(y0, y1 int, stops []color.RGBA) {
+		for y := y0; y < y1; y++ {
+			pos := float64(y-y0) / float64(max(y1-y0-1, 1)) * float64(len(stops)-1)
+			i := min(int(pos), len(stops)-2)
+			for x := range w {
+				c := stops[i]
+				if art.Dither(x, y, pos-float64(i)) {
+					c = stops[i+1]
+				}
+				img.SetRGBA(x, y, c)
 			}
-			img.SetRGBA(x, y, c)
 		}
 	}
+	fill(0, skyH, []color.RGBA{sky[palette.Base], mix(sky[palette.Base], sky[palette.Light]), sky[palette.Light], sky[palette.Highlight]})
+	fill(skyH, h, []color.RGBA{
+		r[palette.Light], mix(r[palette.Light], r[palette.Base]), r[palette.Base], mix(r[palette.Base], r[palette.Shade]),
+		r[palette.Shade], mix(r[palette.Shade], r[palette.Deep]), r[palette.Deep],
+	})
 	return img
+}
+
+func mix(a, b color.RGBA) color.RGBA {
+	return color.RGBA{uint8((int(a.R) + int(b.R)) / 2), uint8((int(a.G) + int(b.G)) / 2), uint8((int(a.B) + int(b.B)) / 2), 255}
 }
 
 // noise is smooth 1-D value noise in [-1, 1].
@@ -393,6 +458,13 @@ func hash(seed uint64, i int64) float64 {
 }
 
 func between(r *rand.Rand, lo, hi float64) float64 { return lo + r.Float64()*(hi-lo) }
+
+func sign(r *rand.Rand) int {
+	if r.IntN(2) == 0 {
+		return -1
+	}
+	return 1
+}
 
 func cmpF(a, b float64) int {
 	switch {

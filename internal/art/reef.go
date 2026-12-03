@@ -9,8 +9,8 @@ import (
 )
 
 // LiveRock is a faceted reef rock with purple coralline algae growing in patches.
-func LiveRock(r *rand.Rand, w, h float64) Sprite {
-	s := Rock(r, w, h, palette.ID("live rock"))
+func LiveRock(r *rand.Rand, w, h, lean float64) Sprite {
+	s := Rock(r, w, h, lean, palette.ID("live rock"))
 	coralline := palette.ID("coralline")
 	c := s.C
 	for range 2 + r.IntN(4) {
@@ -28,10 +28,8 @@ func LiveRock(r *rand.Rand, w, h float64) Sprite {
 }
 
 // Staghorn is a branching acropora with paler, sometimes colored growing tips.
-func Staghorn(r *rand.Rand, h float64) Sprite {
+func Staghorn(r *rand.Rand, h float64, body, tip uint8) Sprite {
 	c, rx, ry := plantCanvas(h, h)
-	body := pick(r, "sage", "ochre", "lilac", "coral", "blue-green")
-	tip := pick(r, "lilac", "cobalt", "spring green", "porcelain")
 	var branch func(x, y, a, length, rad float64, depth int)
 	branch = func(x, y, a, length, rad float64, depth int) {
 		pts := path(x, y, a, length, between(r, -0.3, 0.3))
@@ -55,10 +53,9 @@ func Staghorn(r *rand.Rand, h float64) Sprite {
 }
 
 // Brain is a dome coral with a winding groove pattern.
-func Brain(r *rand.Rand, w float64) Sprite {
+func Brain(r *rand.Rand, w float64, mat uint8) Sprite {
 	h := w * between(r, 0.45, 0.6)
 	c, rx, ry := plantCanvas(w/2, h)
-	mat := pick(r, "olive green", "ochre", "sage", "spring green", "coral")
 	seed := r.Uint64()
 	for y := range c.H {
 		for x := range c.W {
@@ -78,9 +75,8 @@ func Brain(r *rand.Rand, w float64) Sprite {
 }
 
 // Mushrooms is a small cluster of flat disc corals.
-func Mushrooms(r *rand.Rand, w float64) Sprite {
+func Mushrooms(r *rand.Rand, w float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(w, w*0.6)
-	mat := pick(r, "hot pink", "purple", "coral", "cobalt", "spring green", "magenta")
 	for range 2 + r.IntN(4) {
 		cx, cy := rx+between(r, -w/2, w/2), ry-between(r, 0, w*0.35)
 		rad := between(r, 3, 5.5)
@@ -101,10 +97,8 @@ func Mushrooms(r *rand.Rand, w float64) Sprite {
 }
 
 // Zoanthids are a carpet of tiny polyps, each a colored ring around a contrasting middle.
-func Zoanthids(r *rand.Rand, w float64) Sprite {
+func Zoanthids(r *rand.Rand, w float64, rim, middle uint8) Sprite {
 	c, rx, ry := plantCanvas(w, w*0.5)
-	rim := pick(r, "orange", "hot pink", "spring green", "yellow", "coral")
-	middle := pick(r, "spring green", "yellow", "cobalt", "magenta")
 	for range int(w * 1.5) {
 		cx, cy := rx+between(r, -w/2, w/2), ry-between(r, 0, w*0.3)
 		for dy := -1; dy <= 1; dy++ {
@@ -123,10 +117,9 @@ func Zoanthids(r *rand.Rand, w float64) Sprite {
 }
 
 // Toadstool is a leather coral: a pale stalk under a broad, fuzzy cap.
-func Toadstool(r *rand.Rand, h float64) Sprite {
+func Toadstool(r *rand.Rand, h float64, cap uint8) Sprite {
 	c, rx, ry := plantCanvas(h*0.8, h)
 	stalk := pick(r, "pumice", "cream leaf", "deadwood")
-	cap := pick(r, "cream leaf", "ochre", "sage", "pumice")
 	top := ry - h*0.6
 	canvas.Tube(c, []canvas.P{{X: rx, Y: ry, R: h * 0.14}, {X: rx + between(r, -2, 2), Y: top, R: h * 0.1}}, stalk, 0)
 	cw, ch := h*between(r, 0.65, 0.8), h*0.22
@@ -143,9 +136,8 @@ func Toadstool(r *rand.Rand, h float64) Sprite {
 }
 
 // SeaFan is a flat gorgonian fan of fine branches.
-func SeaFan(r *rand.Rand, h float64) Sprite {
+func SeaFan(r *rand.Rand, h float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(h*1.2, h)
-	mat := pick(r, "purple", "red", "crimson", "orange", "yellow")
 	var branch func(x, y, a, length float64, depth int)
 	branch = func(x, y, a, length float64, depth int) {
 		a = max(-1.2, min(1.2, a)) // fans spread sideways but never droop
@@ -164,9 +156,8 @@ func SeaFan(r *rand.Rand, h float64) Sprite {
 }
 
 // Anemone is a bubble-tip anemone: a short column under swaying, bulb-tipped tentacles.
-func Anemone(r *rand.Rand, h float64) Sprite {
+func Anemone(r *rand.Rand, h float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(h, h)
-	mat := pick(r, "coral", "hot pink", "spring green", "orange")
 	canvas.Tube(c, []canvas.P{{X: rx, Y: ry, R: h * 0.25}, {X: rx, Y: ry - h*0.2, R: h * 0.22}}, palette.ID("pumice"), 0)
 	n := 16 + r.IntN(9)
 	for i := range n {
@@ -178,9 +169,8 @@ func Anemone(r *rand.Rand, h float64) Sprite {
 }
 
 // Caulerpa is grape caulerpa: upright stems carrying little bead-like grapes.
-func Caulerpa(r *rand.Rand, h float64) Sprite {
+func Caulerpa(r *rand.Rand, h float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(h*0.6, h)
-	mat := pick(r, "spring green", "fresh green")
 	for range 3 + r.IntN(4) {
 		stem := leaf(c, rx+between(r, -h*0.15, h*0.15), ry, between(r, -0.3, 0.3), h*between(r, 0.5, 1), between(r, -0.4, 0.4), line, mat, 0)
 		for i := 3; i < len(stem); i++ {

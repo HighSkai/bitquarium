@@ -36,6 +36,8 @@ type Species struct {
 	Bottom bool       // forages on the sand
 	Glass  bool       // grazes the front glass
 	Home   float64    // stays within this many pixels of home (0: roams)
+	School bool       // swims in a school; other species keep to themselves
+	Rare   bool       // turns up in only some tanks
 }
 
 // Freshwater is the freshwater cast, from the fish table in PLAN.md.
@@ -43,15 +45,15 @@ var Freshwater = []*Species{
 	{Name: "neon tetra", Len: [2]float64{10, 12}, Height: 0.3, Top: 0.5, Peak: 0.35, Ped: 0.3,
 		Body: []string{"silver"}, Accent: []string{"neon blue"}, Accent2: []string{"red"}, Pattern: "neon",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
-		Zone: [2]float64{0.25, 0.7}, Speed: 16, Group: [2]int{7, 12}},
+		Zone: [2]float64{0.25, 0.7}, Speed: 16, Group: [2]int{5, 8}, School: true},
 	{Name: "cardinal tetra", Len: [2]float64{10, 12}, Height: 0.3, Top: 0.5, Peak: 0.35, Ped: 0.3,
 		Body: []string{"silver"}, Accent: []string{"neon blue"}, Accent2: []string{"red"}, Pattern: "cardinal",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
-		Zone: [2]float64{0.25, 0.7}, Speed: 16, Group: [2]int{7, 12}},
+		Zone: [2]float64{0.25, 0.7}, Speed: 16, Group: [2]int{5, 8}, School: true},
 	{Name: "harlequin rasbora", Len: [2]float64{11, 13}, Height: 0.36, Top: 0.5, Peak: 0.35, Ped: 0.3,
 		Body: []string{"copper", "coral"}, Accent: []string{"matte black"}, Pattern: "wedge",
 		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "small",
-		Zone: [2]float64{0.2, 0.65}, Speed: 15, Group: [2]int{6, 10}},
+		Zone: [2]float64{0.2, 0.65}, Speed: 15, Group: [2]int{4, 7}, School: true},
 	{Name: "guppy", Len: [2]float64{8, 10}, Height: 0.3, Top: 0.5, Peak: 0.3, Ped: 0.4,
 		Body: []string{"silver", "sage"}, Fins: []string{"orange", "yellow", "cobalt", "hot pink", "red", "violet-blue"}, Pattern: "spots",
 		Tail: "fan", TailLen: 0.85, Dorsal: "small", Anal: "small",
@@ -71,15 +73,73 @@ var Freshwater = []*Species{
 	{Name: "hatchetfish", Len: [2]float64{10, 12}, Height: 0.55, Top: 0.15, Peak: 0.45, Ped: 0.2,
 		Body: []string{"silver"}, Pattern: "",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
-		Zone: [2]float64{0.02, 0.1}, Speed: 13, Group: [2]int{4, 7}},
+		Zone: [2]float64{0.02, 0.1}, Speed: 13, Group: [2]int{3, 5}, School: true},
 	{Name: "corydoras", Len: [2]float64{11, 13}, Height: 0.42, Top: 0.65, Peak: 0.35, Ped: 0.3,
 		Body: []string{"ochre", "pumice", "stone"}, Accent: []string{"matte black"}, Pattern: "spots",
 		Tail: "fork", TailLen: 0.35, Dorsal: "tall", Anal: "small",
-		Zone: [2]float64{0.95, 1}, Speed: 9, Group: [2]int{3, 6}, Bottom: true},
+		Zone: [2]float64{0.95, 1}, Speed: 9, Group: [2]int{2, 4}, Bottom: true},
 	{Name: "otocinclus", Len: [2]float64{8, 10}, Height: 0.25, Top: 0.5, Peak: 0.35, Ped: 0.35,
 		Body: []string{"sage", "olive green"}, Accent: []string{"matte black"}, Pattern: "stripe",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
 		Zone: [2]float64{0.15, 0.9}, Speed: 3, Group: [2]int{1, 3}, Glass: true},
+	{Name: "zebra danio", Len: [2]float64{9, 11}, Height: 0.25, Top: 0.5, Peak: 0.35, Ped: 0.35,
+		Body: []string{"cream leaf"}, Accent: []string{"cobalt"}, Pattern: "stripes",
+		Tail: "fork", TailLen: 0.4, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.05, 0.45}, Speed: 18, Group: [2]int{3, 6}, School: true},
+	{Name: "cherry barb", Len: [2]float64{9, 11}, Height: 0.36, Top: 0.5, Peak: 0.38, Ped: 0.32,
+		Body: []string{"red", "crimson"}, Accent: []string{"burgundy"}, Pattern: "stripe",
+		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.3, 0.8}, Speed: 11, Group: [2]int{1, 3}},
+	{Name: "platy", Len: [2]float64{10, 12}, Height: 0.45, Top: 0.5, Peak: 0.4, Ped: 0.35,
+		Body: []string{"orange", "red", "yellow", "cobalt"}, Pattern: "",
+		Tail: "fan", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.15, 0.7}, Speed: 9, Group: [2]int{1, 3}},
+	{Name: "dalmatian molly", Len: [2]float64{12, 14}, Height: 0.42, Top: 0.5, Peak: 0.4, Ped: 0.35,
+		Body: []string{"crackle white"}, Accent: []string{"matte black"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.4, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.1, 0.6}, Speed: 9, Group: [2]int{1, 2}},
+	{Name: "rummy-nose tetra", Len: [2]float64{10, 12}, Height: 0.28, Top: 0.5, Peak: 0.35, Ped: 0.3,
+		Body: []string{"silver"}, Accent: []string{"red"}, Pattern: "head",
+		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.3, 0.7}, Speed: 15, Group: [2]int{4, 7}, School: true},
+	{Name: "kuhli loach", Len: [2]float64{16, 20}, Height: 0.14, Top: 0.5, Peak: 0.4, Ped: 0.6,
+		Body: []string{"orange", "ochre"}, Accent: []string{"matte black"}, Pattern: "bands",
+		Tail: "fan", TailLen: 0.15, Dorsal: "back", Anal: "back",
+		Zone: [2]float64{0.95, 1}, Speed: 6, Group: [2]int{1, 3}, Bottom: true},
+	{Name: "bristlenose pleco", Len: [2]float64{14, 16}, Height: 0.32, Top: 0.7, Peak: 0.3, Ped: 0.35,
+		Body: []string{"elm bark", "olive green"}, Accent: []string{"pumice"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.95, 1}, Speed: 4, Group: [2]int{1, 1}, Bottom: true},
+	{Name: "pearl gourami", Len: [2]float64{16, 18}, Height: 0.45, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"pumice", "sage"}, Accent: []string{"porcelain"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "long", Pelvic: "feelers",
+		Zone: [2]float64{0.1, 0.5}, Speed: 7, Group: [2]int{1, 2}},
+	{Name: "german blue ram", Len: [2]float64{9, 11}, Height: 0.5, Top: 0.5, Peak: 0.38, Ped: 0.3,
+		Body: []string{"yellow"}, Accent: []string{"cobalt"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.35, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.7, 0.95}, Speed: 6, Group: [2]int{1, 2}, Home: 40},
+
+	// rare and big
+	{Name: "discus", Len: [2]float64{24, 30}, Height: 0.95, Top: 0.5, Peak: 0.45, Ped: 0.12,
+		Body: []string{"cobalt", "coral", "red", "yellow"}, Accent: []string{"orange", "neon blue"}, Pattern: "wavy",
+		Tail: "fan", TailLen: 0.22, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.25, 0.65}, Speed: 6, Group: [2]int{1, 1}, Rare: true},
+	{Name: "oscar", Len: [2]float64{28, 34}, Height: 0.5, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"olive green", "dark leaf"}, Accent: []string{"orange"}, Pattern: "blotch",
+		Tail: "fan", TailLen: 0.3, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.3, 0.8}, Speed: 8, Group: [2]int{1, 1}, Rare: true},
+	{Name: "clown loach", Len: [2]float64{22, 26}, Height: 0.33, Top: 0.55, Peak: 0.35, Ped: 0.3,
+		Body: []string{"orange"}, Accent: []string{"matte black"}, Pattern: "bars3",
+		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.75, 1}, Speed: 9, Group: [2]int{1, 1}, Bottom: true, Rare: true},
+	{Name: "silver arowana", Len: [2]float64{40, 46}, Height: 0.25, Top: 0.35, Peak: 0.5, Ped: 0.35,
+		Body: []string{"silver"}, Pattern: "",
+		Tail: "fan", TailLen: 0.2, Dorsal: "back", Anal: "back",
+		Zone: [2]float64{0.02, 0.15}, Speed: 9, Group: [2]int{1, 1}, Rare: true},
+	{Name: "common pleco", Len: [2]float64{30, 34}, Height: 0.3, Top: 0.7, Peak: 0.3, Ped: 0.35,
+		Body: []string{"elm bark"}, Accent: []string{"ochre"}, Pattern: "spots",
+		Tail: "fork", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.95, 1}, Speed: 4, Group: [2]int{1, 1}, Bottom: true, Rare: true},
 }
 
 // Reef is the reef cast, from the fish table in PLAN.md.
@@ -103,7 +163,7 @@ var Reef = []*Species{
 	{Name: "green chromis", Len: [2]float64{8, 10}, Height: 0.4, Top: 0.5, Peak: 0.4, Ped: 0.3,
 		Body: []string{"blue-green"}, Pattern: "",
 		Tail: "fork", TailLen: 0.4, Dorsal: "small", Anal: "small",
-		Zone: [2]float64{0.2, 0.6}, Speed: 15, Group: [2]int{5, 9}},
+		Zone: [2]float64{0.2, 0.6}, Speed: 15, Group: [2]int{4, 7}, School: true},
 	{Name: "firefish", Len: [2]float64{11, 13}, Height: 0.22, Top: 0.5, Peak: 0.35, Ped: 0.4,
 		Body: []string{"porcelain"}, Accent: []string{"persimmon", "red"}, Pattern: "twotone",
 		Tail: "fan", TailLen: 0.4, Dorsal: "tall", Anal: "small",
@@ -112,6 +172,48 @@ var Reef = []*Species{
 		Body: []string{"cobalt"}, Accent: []string{"orange"}, Pattern: "diagonal",
 		Tail: "fan", TailLen: 0.35, Dorsal: "tall", Anal: "small",
 		Zone: [2]float64{0.95, 1}, Speed: 5, Group: [2]int{1, 1}, Bottom: true},
+	{Name: "six-line wrasse", Len: [2]float64{9, 11}, Height: 0.3, Top: 0.5, Peak: 0.35, Ped: 0.35,
+		Body: []string{"violet-blue"}, Accent: []string{"orange"}, Pattern: "stripes",
+		Tail: "fan", TailLen: 0.3, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.4, 0.85}, Speed: 12, Group: [2]int{1, 1}, Home: 60},
+	{Name: "flame angelfish", Len: [2]float64{11, 13}, Height: 0.6, Top: 0.5, Peak: 0.4, Ped: 0.25,
+		Body: []string{"red", "persimmon"}, Accent: []string{"matte black"}, Pattern: "bands",
+		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.4, 0.85}, Speed: 8, Group: [2]int{1, 1}, Home: 50},
+	{Name: "banggai cardinal", Len: [2]float64{10, 12}, Height: 0.6, Top: 0.5, Peak: 0.4, Ped: 0.25,
+		Body: []string{"silver"}, Accent: []string{"matte black"}, Pattern: "bars",
+		Tail: "fork", TailLen: 0.4, Dorsal: "tall", Anal: "long",
+		Zone: [2]float64{0.3, 0.7}, Speed: 4, Group: [2]int{1, 3}},
+	{Name: "yellow watchman goby", Len: [2]float64{9, 11}, Height: 0.25, Top: 0.55, Peak: 0.3, Ped: 0.4,
+		Body: []string{"yellow"}, Accent: []string{"cobalt"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.95, 1}, Speed: 5, Group: [2]int{1, 1}, Bottom: true, Home: 20},
+	{Name: "bicolor blenny", Len: [2]float64{9, 11}, Height: 0.25, Top: 0.5, Peak: 0.3, Ped: 0.4,
+		Body: []string{"purple", "cobalt"}, Accent: []string{"orange"}, Pattern: "twotone",
+		Tail: "fan", TailLen: 0.3, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.6, 0.9}, Speed: 4, Group: [2]int{1, 1}, Home: 20},
+	{Name: "powder blue tang", Len: [2]float64{16, 18}, Height: 0.6, Top: 0.5, Peak: 0.45, Ped: 0.2,
+		Body: []string{"neon blue"}, Accent: []string{"matte black"}, TailFins: []string{"porcelain"}, Pattern: "head",
+		Tail: "fork", TailLen: 0.35, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.2, 0.6}, Speed: 16, Group: [2]int{1, 1}},
+
+	// rare and big
+	{Name: "emperor angelfish", Len: [2]float64{26, 32}, Height: 0.6, Top: 0.5, Peak: 0.42, Ped: 0.22,
+		Body: []string{"cobalt"}, Accent: []string{"yellow"}, TailFins: []string{"yellow"}, Pattern: "stripes",
+		Tail: "fan", TailLen: 0.25, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.3, 0.75}, Speed: 9, Group: [2]int{1, 1}, Rare: true},
+	{Name: "moorish idol", Len: [2]float64{22, 26}, Height: 0.95, Top: 0.55, Peak: 0.4, Ped: 0.15,
+		Body: []string{"crackle white"}, Accent: []string{"matte black"}, Accent2: []string{"yellow"}, Pattern: "idol",
+		Tail: "fork", TailLen: 0.3, Dorsal: "sail", Anal: "small",
+		Zone: [2]float64{0.2, 0.65}, Speed: 10, Group: [2]int{1, 1}, Rare: true},
+	{Name: "lionfish", Len: [2]float64{24, 30}, Height: 0.45, Top: 0.5, Peak: 0.38, Ped: 0.3,
+		Body: []string{"crackle white"}, Accent: []string{"burgundy", "red"}, Pattern: "bands",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small", Pelvic: "threads",
+		Zone: [2]float64{0.4, 0.85}, Speed: 4, Group: [2]int{1, 1}, Rare: true},
+	{Name: "porcupine puffer", Len: [2]float64{22, 26}, Height: 0.6, Top: 0.5, Peak: 0.45, Ped: 0.3,
+		Body: []string{"ochre", "pumice"}, Accent: []string{"matte black"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.22, Dorsal: "back", Anal: "back",
+		Zone: [2]float64{0.3, 0.8}, Speed: 5, Group: [2]int{1, 1}, Rare: true},
 }
 
 // Genome is one look within a species: a size and a set of colors.
@@ -283,6 +385,8 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 			t0, t1, back, h, g0, g1 = 0.35, 0.92, 0.3, 0.55, 0.8, 1
 		case "low":
 			t0, t1, back, h, g0, g1 = 0.3, 0.9, 0.15, 0.3, 1, 0.8
+		case "back": // set far back, like an arowana's
+			t0, t1, back, h, g0, g1 = 0.72, 0.95, 0.15, 0.35, 0.8, 1
 		default:
 			return
 		}
@@ -427,6 +531,39 @@ func (g Genome) pattern(t, v, x, y float64, slot uint8) (uint8, uint8) {
 	case "palette": // the blue tang's black loop along the upper body
 		if v < -0.1 && v > -0.75 && t > 0.15 && t < 0.85 && !(v > -0.5 && t > 0.35 && t < 0.7) {
 			return g.Accent, palette.Base
+		}
+	case "stripes": // horizontal stripes along the body
+		if t > 0.1 && math.Mod((v+1)*3, 1) < 0.38 {
+			return g.Accent, palette.Base
+		}
+	case "bands": // many narrow vertical bands
+		if t > 0.08 && math.Mod(t*9, 1) < 0.38 {
+			return g.Accent, palette.Base
+		}
+	case "bars3": // three thick bands, the clown loach's
+		for _, c := range []float64{0.18, 0.5, 0.8} {
+			if math.Abs(t-c) < 0.07 {
+				return g.Accent, palette.Base
+			}
+		}
+	case "head":
+		if t < 0.22 {
+			return g.Accent, slot
+		}
+	case "wavy": // the discus's wavy lines
+		if t > 0.08 && math.Mod((v+1)*4+0.3*math.Sin(t*16), 1) < 0.3 {
+			return g.Accent, palette.Light
+		}
+	case "blotch": // the oscar's marbling
+		if t > 0.15 && valueNoise2(7, x/3, y/3) > 0.2 {
+			return g.Accent, palette.Base
+		}
+	case "idol": // two black bands and a yellow tail end
+		switch {
+		case t > 0.15 && t < 0.33, t > 0.55 && t < 0.72:
+			return g.Accent, palette.Base
+		case t >= 0.72:
+			return g.Accent2, slot
 		}
 	case "twotone":
 		if t > 0.5+0.1*v {

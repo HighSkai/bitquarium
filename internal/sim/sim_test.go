@@ -45,7 +45,7 @@ func TestFishCountFollowsTheSetting(t *testing.T) {
 		setting  string
 		screens  int
 		min, max int
-	}{{"few", 1, 4, 8}, {"some", 1, 8, 14}, {"lots", 2, 34, 46}} {
+	}{{"few", 1, 4, 9}, {"some", 1, 9, 15}, {"lots", 2, 39, 47}} {
 		n := len(New(7, false, 480*float64(c.screens), c.screens, PerScreen(c.setting), 1, 0).Fish)
 		if n < c.min || n > c.max {
 			t.Errorf("%s on %d screens: %d fish, want %d–%d", c.setting, c.screens, n, c.min, c.max)

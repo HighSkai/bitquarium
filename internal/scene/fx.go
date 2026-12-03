@@ -14,11 +14,12 @@ import (
 	"github.com/HighSkai/bitquarium/internal/tank"
 )
 
-// fx is this screen's atmosphere: bubbles, drifting specks, light rays and
-// the rippling surface. It is local to the pane; nothing here crosses bezels.
+// fx is this screen's atmosphere: clouds, bubbles, drifting specks, light
+// rays and the rippling waterline. It is local to the pane; nothing here
+// crosses bezels.
 type fx struct {
 	r          *rand.Rand
-	w, h       int
+	w, h, skyH int
 	speed      float64
 	stone      *[2]int
 	stoneRate  float64 // air-stone bubbles per second
@@ -30,6 +31,7 @@ type fx struct {
 	motes   []mote
 	rays    []ray
 	surface [4]*ebiten.Image
+	clouds  []cloud
 	bubble  [4]*ebiten.Image // radius 1, 2, 3 and a popping ring
 	dot     *ebiten.Image
 	speck   color.RGBA
@@ -47,13 +49,18 @@ type ray struct {
 	x, phase, hz float64
 }
 
+type cloud struct {
+	img      *ebiten.Image
+	x, y, vx float64
+}
+
 func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	r := rand.New(rand.NewPCG(seed, 0xB0BB1E^uint64(int64(t.X))))
 	water := palette.Mat(palette.ID("fresh water"))
 	if t.Reef {
 		water = palette.Mat(palette.ID("reef water"))
 	}
-	f := &fx{r: r, w: t.W, h: t.H, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
+	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
 	switch bubbles {
 	case "some":
 		f.stoneRate, f.pearls, f.pearlEvery = 3, t.Pearls(r, 6), 5
@@ -72,7 +79,15 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 
 	// drifting specks, about one per 3,000 pixels of water
 	for range t.W * t.H / 3000 {
-		f.motes = append(f.motes, mote{r.Float64() * float64(t.W), r.Float64() * float64(t.H), (r.Float64() - 0.5) * 2, r.Float64()*1.5 - 0.5})
+		f.motes = append(f.motes, mote{r.Float64() * float64(t.W), float64(t.SkyH) + r.Float64()*float64(t.H-t.SkyH), (r.Float64() - 0.5) * 2, r.Float64()*1.5 - 0.5})
+	}
+
+	// a few small clouds drifting across the sky
+	for range 2 + r.IntN(3) {
+		s := art.Cloud(r, 12+r.Float64()*18, t.SkyH-3)
+		img := s.Image(color.RGBA{}, 0)
+		f.clouds = append(f.clouds, cloud{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W),
+			1 + r.Float64()*float64(max(0, t.SkyH-img.Rect.Dy()-3)), (0.8 + r.Float64()*1.6) * float64(sign(r))})
 	}
 
 	// light rays: slanted, dithered beams that fade toward the sand
@@ -93,19 +108,34 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		f.rays = append(f.rays, ray{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W), r.Float64() * 6, 0.05 + 0.1*r.Float64()})
 	}
 
-	// the surface: a band of light with a ripple running along it, four frames
+	// The waterline: sky above it, a bright crest along it and water below,
+	// rippling over four frames. The band covers the rows the ripple reaches.
 	for i := range f.surface {
-		img := image.NewRGBA(image.Rect(0, 0, t.W, 5))
+		img := image.NewRGBA(image.Rect(0, 0, t.W, 6))
 		for x := range t.W {
-			y := int(math.Round(2 + 1.4*math.Sin(float64(x)/7+float64(i)*math.Pi/2) + 0.6*math.Sin(float64(t.X+x)/23)))
-			for yy := 0; yy < y; yy++ {
-				img.SetRGBA(x, yy, lo)
+			crest := t.SkyH + int(math.Round(1.3*math.Sin(float64(x)/7+float64(i)*math.Pi/2)+0.6*math.Sin(float64(t.X+x)/23)))
+			for yy := range 6 {
+				y := t.SkyH - 3 + yy
+				switch {
+				case y < crest:
+					img.SetRGBA(x, yy, t.Water.RGBAAt(x, min(y, t.SkyH-1)))
+				case y == crest:
+					img.SetRGBA(x, yy, hi)
+				default:
+					img.SetRGBA(x, yy, lo)
+				}
 			}
-			img.SetRGBA(x, y, hi)
 		}
 		f.surface[i] = ebiten.NewImageFromImage(img)
 	}
 	return f
+}
+
+func sign(r *rand.Rand) int {
+	if r.IntN(2) == 0 {
+		return -1
+	}
+	return 1
 }
 
 // pixels makes a tiny n×n sprite from a pattern: h highlight, g glint, l light, . clear.
@@ -140,7 +170,7 @@ func (f *fx) update() {
 		switch {
 		case b.pop > 0:
 			b.pop--
-		case b.y <= 3:
+		case b.y <= float64(f.skyH)+1:
 			b.pop = 6 // burst at the surface
 		default:
 			b.vy = max(b.vy-30*dt, -18-float64(b.size)*4) // rising faster as they go, bigger ones faster
@@ -157,7 +187,23 @@ func (f *fx) update() {
 		m.vx += (f.r.Float64() - 0.5) * 0.3
 		m.vx = max(-2, min(2, m.vx))
 		m.x = math.Mod(m.x+m.vx*dt+float64(f.w), float64(f.w))
-		m.y = math.Mod(m.y+m.vy*dt+float64(f.h), float64(f.h))
+		water := float64(f.h - f.skyH)
+		m.y = float64(f.skyH) + math.Mod(m.y-float64(f.skyH)+m.vy*dt+water, water)
+	}
+	for i := range f.clouds {
+		c := &f.clouds[i]
+		w := float64(c.img.Bounds().Dx())
+		span := float64(f.w) + w // wrap round with room to slide fully off either side
+		c.x = math.Mod(c.x+w+c.vx*dt+span, span) - w
+	}
+}
+
+// drawSky draws the clouds.
+func (f *fx) drawSky(screen *ebiten.Image) {
+	for _, c := range f.clouds {
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(math.Floor(c.x), math.Floor(c.y))
+		screen.DrawImage(c.img, &op)
 	}
 }
 
@@ -165,7 +211,7 @@ func (f *fx) update() {
 func (f *fx) drawRays(screen *ebiten.Image, secs float64) {
 	for _, r := range f.rays {
 		var op ebiten.DrawImageOptions
-		op.GeoM.Translate(math.Floor(r.x+6*math.Sin(secs*r.hz+r.phase)), 0)
+		op.GeoM.Translate(math.Floor(r.x+6*math.Sin(secs*r.hz+r.phase)), float64(f.skyH))
 		op.ColorScale.ScaleAlpha(float32(0.3 + 0.15*math.Sin(secs*r.hz*3+r.phase)))
 		screen.DrawImage(r.img, &op)
 	}
@@ -191,5 +237,7 @@ func (f *fx) drawWater(screen *ebiten.Image) {
 }
 
 func (f *fx) drawSurface(screen *ebiten.Image, secs float64) {
-	screen.DrawImage(f.surface[int(secs*2.5*f.speed)%4], nil)
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(0, float64(f.skyH-3))
+	screen.DrawImage(f.surface[int(secs*2.5*f.speed)%4], &op)
 }

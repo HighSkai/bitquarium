@@ -62,11 +62,11 @@ func Substrate(r *rand.Rand, w int, top func(x int) int, mat uint8, pebbles []ui
 }
 
 // Rock is a faceted stone about w wide and h tall, sitting with its flat
-// bottom in the sand. Each facet catches the top-left light differently.
-func Rock(r *rand.Rand, w, h float64, mat uint8) Sprite {
+// bottom in the sand and leaning by lean (−0.4…0.4; stones in one group lean
+// the same way). Each facet catches the top-left light differently.
+func Rock(r *rand.Rand, w, h, lean float64, mat uint8) Sprite {
 	c := canvas.New(int(w+0.8*h)+6, int(h)+4)
 	cx, base := float64(c.W)/2, float64(c.H)-1
-	lean := between(r, -0.35, 0.35)
 	n := 6 + r.IntN(4)
 	poly := [][2]float64{{cx - w/2, base}}
 	for i := range n {

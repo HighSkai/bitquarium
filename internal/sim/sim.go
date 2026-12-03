@@ -18,7 +18,8 @@ const (
 	margin = 12.0  // fish keep this far from the side glass
 )
 
-// Group is fish of one species that share a look and a layer, and school if they can.
+// Group is fish of one species that share a look and a layer. Schooling
+// species follow the first fish; the rest go their own way.
 type Group struct {
 	Genome      art.Genome
 	Layer       int // 0 back, 1 middle, 2 front: where it swims among the plants
@@ -35,6 +36,7 @@ type Fish struct {
 	wait    int     // ticks until it picks somewhere new
 	ox, od  float64 // its spot in the school, behind and beside the leader
 	hx      float64 // home, for fish that stay near one place
+	solo    int     // ticks a school fish has left to wander on its own
 	r       *rand.Rand
 }
 
@@ -58,89 +60,110 @@ func PerScreen(setting string) int {
 }
 
 // New stocks a tank w pixels wide spread over screens monitors, the way a
-// fishkeeper would: a centerpiece, a main school, and bottom, top and rock
-// dwellers when there is room. On a reef, the clownfish live at anemone (world x).
+// fishkeeper would: a centerpiece, then a few each of many species rather
+// than one big school. A school only turns up in some tanks, and a rare big
+// fish in fewer. On a reef, the clownfish live at anemone (world x).
 func New(seed uint64, reef bool, w float64, screens, perScreen int, speed, anemone float64) *World {
 	r := rand.New(rand.NewPCG(seed, 0xF15F))
 	world := &World{W: w, Speed: speed}
 	budget := perScreen * screens
+	cast := art.Freshwater
+	if reef {
+		cast = art.Reef
+	}
 	byName := map[string]*art.Species{}
-	for _, s := range append(art.Freshwater, art.Reef...) {
+	for _, s := range cast {
 		byName[s.Name] = s
 	}
 	pickOf := func(names ...string) *art.Species { return byName[names[r.IntN(len(names))]] }
+	used := map[*art.Species]bool{}
 
-	// add puts n fish of s in layer, starting at x (or anywhere, if x < 0)
+	// add puts n fish of s in layer, at x (or anywhere, if x < 0). Schools start
+	// together; anyone else starts scattered.
 	add := func(s *art.Species, n, layer int, x float64) {
 		if n <= 0 {
 			return
 		}
+		used[s] = true
 		g := Group{Genome: art.NewGenome(r, s), Layer: layer, First: len(world.Fish), Size: n}
-		if x < 0 {
-			x = margin + r.Float64()*(w-2*margin)
+		x0 := x
+		if x0 < 0 {
+			x0 = margin + r.Float64()*(w-2*margin)
 		}
 		d := s.Zone[0] + r.Float64()*(s.Zone[1]-s.Zone[0])
 		for i := range n {
-			f := Fish{X: x, D: d, Facing: 1, hx: x, r: rand.New(rand.NewPCG(seed, uint64(len(world.Fish))))}
+			f := Fish{X: x0, D: d, Facing: 1, hx: x0, r: rand.New(rand.NewPCG(seed, uint64(len(world.Fish))))}
 			if r.IntN(2) == 0 {
 				f.Facing = -1
 			}
-			if i > 0 {
-				f.ox, f.od = 4+r.Float64()*float64(6+2*n), (r.Float64()-0.5)*0.14
-				f.X = clamp(x-f.Facing*f.ox, margin, w-margin)
+			switch {
+			case i == 0:
+			case s.School:
+				f.ox, f.od = 6+r.Float64()*float64(10+3*n), (r.Float64()-0.5)*0.24
+				f.X = clamp(x0-f.Facing*f.ox, margin, w-margin)
 				f.D = clamp(d+f.od, 0, 1)
+			case x < 0:
+				f.X = margin + r.Float64()*(w-2*margin)
+				f.D = s.Zone[0] + r.Float64()*(s.Zone[1]-s.Zone[0])
+				f.hx = f.X
 			}
 			world.Fish = append(world.Fish, f)
 		}
 		world.Groups = append(world.Groups, g)
 		budget -= n
 	}
-	size := func(s *art.Species) int {
-		return min(s.Group[0]+r.IntN(s.Group[1]-s.Group[0]+1)*screens, s.Group[1]*screens)
+	layerOf := func(s *art.Species) int {
+		if s.Bottom || s.Glass {
+			return 2
+		}
+		return []int{0, 1, 1, 2}[r.IntN(4)]
 	}
 
+	var star *art.Species
 	if reef {
 		add(byName["clownfish"], 2, 1, anemone) // a pair, always, at home in the anemone
-		star := pickOf("blue tang", "yellow tang")
-		add(star, 1, 1+r.IntN(2), -1)
-		if budget >= 5 {
-			s := byName["royal gramma"]
-			add(s, min(size(s), 2), 1, -1)
+		star = pickOf("blue tang", "yellow tang", "powder blue tang")
+	} else {
+		star = pickOf("angelfish", "dwarf gourami", "betta", "pearl gourami", "german blue ram")
+	}
+	add(star, min(star.Group[1], max(1, budget/4)), 1+r.IntN(2), -1)
+
+	// sometimes, one real school
+	if budget >= 8 && r.IntN(10) < 4 {
+		var schoolers []*art.Species
+		for _, s := range cast {
+			if s.School {
+				schoolers = append(schoolers, s)
+			}
 		}
-		if budget >= 6 {
-			s := byName["firefish"]
-			add(s, min(size(s), 2), 2, -1)
-		}
-		if budget >= 8 && r.IntN(2) == 0 {
-			add(byName["mandarin"], 1, 2, -1)
-		}
-		for budget > 0 {
-			s := byName["green chromis"]
-			add(s, max(min(budget, s.Group[1]*screens), min(budget, 3)), []int{0, 1, 1}[r.IntN(3)], -1)
-		}
-		return world
+		s := schoolers[r.IntN(len(schoolers))]
+		add(s, min(budget/2, s.Group[0]+r.IntN(s.Group[1]-s.Group[0]+1)), layerOf(s), -1)
 	}
 
-	// the centerpiece first, so even "few" has a star
-	star := pickOf("angelfish", "dwarf gourami", "betta")
-	add(star, min(size(star), max(1, budget/3)), 1+r.IntN(2), -1)
-	if budget >= 6 && r.IntN(10) < 7 {
-		s := byName["corydoras"]
-		add(s, min(size(s), budget/3), 2, -1)
+	// everyone else: a few each of as many species as the budget allows
+	var pool []*art.Species
+	for _, s := range cast {
+		if !s.Rare && !used[s] {
+			pool = append(pool, s)
+		}
 	}
-	if budget >= 8 && r.IntN(10) < 4 {
-		s := byName["hatchetfish"]
-		add(s, min(size(s), budget/3), r.IntN(3), -1)
+	r.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+	for i := 0; budget > 0 && len(pool) > 0; i++ {
+		s := pool[i%len(pool)]
+		n := min(budget, 1+r.IntN(min(s.Group[1], 3)))
+		add(s, n, layerOf(s), -1)
 	}
-	if budget >= 5 && r.IntN(10) < 4 {
-		s := byName["otocinclus"]
-		add(s, min(size(s), 2), 2, -1)
-	}
-	// the main school takes what's left
-	for budget > 0 {
-		s := pickOf("neon tetra", "cardinal tetra", "harlequin rasbora", "guppy")
-		n := max(min(budget, s.Group[1]*screens), min(budget, 3))
-		add(s, n, []int{0, 1, 1, 1, 2}[r.IntN(5)], -1)
+
+	// and in about a third of tanks, one of the big rare fish, on top of the count
+	if r.IntN(10) < 3 {
+		var rare []*art.Species
+		for _, s := range cast {
+			if s.Rare {
+				rare = append(rare, s)
+			}
+		}
+		s := rare[r.IntN(len(rare))]
+		add(s, 1, layerOf(s), -1)
 	}
 	return world
 }
@@ -154,16 +177,23 @@ func (w *World) Step() {
 		lead := &w.Fish[g.First]
 		for i := g.First; i < g.First+g.Size; i++ {
 			f := &w.Fish[i]
-			if i == g.First {
-				f.choose(s, w.W)
-			} else { // followers hold their spot behind the leader
+			follow := s.School && i != g.First && f.solo == 0
+			if follow { // hold a loose spot behind the leader
 				f.tx = clamp(lead.X-lead.Facing*f.ox, margin, w.W-margin)
 				f.td = clamp(lead.D+f.od, s.Zone[0], s.Zone[1])
+				if f.r.IntN(TPS*25) == 0 { // now and then one wanders off for a while
+					f.solo, f.wait = TPS*(4+f.r.IntN(10)), 0
+				}
+			} else {
+				f.choose(s, w.W)
+				if f.solo > 0 {
+					f.solo--
+				}
 			}
 			dx, dd := f.tx-f.X, (f.td-f.D)*depth
 			dist := math.Hypot(dx, dd)
 			want := cruise * min(1, dist/20)
-			if i != g.First {
+			if follow {
 				want *= 1.3 // followers catch up
 			}
 			var vx, vd float64

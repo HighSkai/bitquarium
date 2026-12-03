@@ -47,20 +47,30 @@ func TestSameSeedSameTank(t *testing.T) {
 	}
 }
 
-func TestWaterRunsLightToDeepInRampColors(t *testing.T) {
+func TestWaterRunsLightToDeepBelowTheSky(t *testing.T) {
 	r := palette.Mat(palette.ID("fresh water"))
-	img := water(64, 270, r)
-	allowed := map[color.RGBA]bool{r[palette.Light]: true, r[palette.Base]: true, r[palette.Shade]: true, r[palette.Deep]: true}
-	for y := range 270 {
+	const skyH = 20
+	img := water(64, 270, skyH, r)
+	allowed := map[color.RGBA]bool{}
+	for _, c := range []color.RGBA{r[palette.Light], r[palette.Base], r[palette.Shade], r[palette.Deep]} {
+		allowed[c] = true
+	}
+	for _, p := range [][2]uint8{{palette.Light, palette.Base}, {palette.Base, palette.Shade}, {palette.Shade, palette.Deep}} {
+		allowed[mix(r[p[0]], r[p[1]])] = true
+	}
+	for y := skyH; y < 270; y++ {
 		for x := range 64 {
 			if c := img.RGBAAt(x, y); !allowed[c] {
-				t.Fatalf("pixel %d,%d is %v, not a water ramp color", x, y, c)
+				t.Fatalf("pixel %d,%d is %v, not a water color", x, y, c)
 			}
 		}
 	}
 	for x := range 64 {
-		if img.RGBAAt(x, 0) != r[palette.Light] || img.RGBAAt(x, 269) != r[palette.Deep] {
-			t.Fatalf("column %d doesn't run from light at the top to deep at the bottom", x)
+		if img.RGBAAt(x, skyH) != r[palette.Light] || img.RGBAAt(x, 269) != r[palette.Deep] {
+			t.Fatalf("column %d doesn't run from light at the waterline to deep at the bottom", x)
+		}
+		if allowed[img.RGBAAt(x, skyH-1)] {
+			t.Fatalf("column %d has water above the waterline", x)
 		}
 	}
 }

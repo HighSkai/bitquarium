@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"math"
 	"os"
 	"runtime/debug"
@@ -51,7 +52,8 @@ type game struct {
 	mine     win.Rect
 	pane     pane
 	tank     *tank.Tank
-	layers   [3][]*ebiten.Image // back (with the water), middle, front; one per sway frame
+	bg       *ebiten.Image // sky, water and sand
+	items    []scenery     // plants, rocks and corals, back to front
 	world    *sim.World
 	fish     [][]sprite // per group: the genome's frames
 	fx       *fx
@@ -60,6 +62,50 @@ type game struct {
 type sprite struct {
 	img          *ebiten.Image
 	rootX, rootY int
+}
+
+// scenery is one plant, rock or coral, ready to draw.
+type scenery struct {
+	still     *ebiten.Image
+	poses     []*ebiten.Image // leaning left to right, for plants that sway
+	x, y      float64
+	poseX     float64 // poses are this much wider on each side
+	z         float64
+	wx, phase float64 // its root in the world, and its own offset in the current
+}
+
+func (s scenery) draw(screen *ebiten.Image, t float64) {
+	img, x := s.still, s.x
+	if s.poses != nil {
+		c := current(t, s.wx, s.phase)
+		img = s.poses[int(math.Round((c+1)/2*float64(len(s.poses)-1)))]
+		x -= s.poseX
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(x, s.y)
+	screen.DrawImage(img, &op)
+}
+
+// current is the water's sideways push at world x and time t, in [-1, 1]:
+// two slow waves rolling across the tank and a gust that comes and goes, so
+// neighboring plants move alike but never in step.
+func current(t, wx, phase float64) float64 {
+	v := 0.45*math.Sin(t*0.7-wx/85+phase) + 0.25*math.Sin(t*1.7+wx/37+2.3*phase) + 0.45*gust(t*0.25+phase*3)
+	return max(-1, min(1, v))
+}
+
+// gust is smooth 1-D value noise in [-1, 1].
+func gust(x float64) float64 {
+	i := math.Floor(x)
+	f := x - i
+	f = f * f * (3 - 2*f)
+	h := func(i float64) float64 {
+		u := uint64(int64(i)) * 0x9E3779B97F4A7C15
+		u = (u ^ u>>29) * 0xBF58476D1CE4E5B9
+		u ^= u >> 32
+		return float64(u>>11)/float64(1<<53)*2 - 1
+	}
+	return h(i) + (h(i+1)-h(i))*f
 }
 
 func Run(o Options) error {
@@ -134,25 +180,26 @@ func (g *game) place() {
 	if g.ready && mine == g.mine && slices.Equal(all, g.monitors) {
 		return
 	}
-	if !g.ready {
-		// Windows draws a focused fullscreen window straight to the screen, far
-		// cheaper than compositing it, and gives it the keyboard for Esc. It only
-		// works when the tray was allowed to hand focus on, so it is best effort.
-		win.Focus(g.title)
-	}
 	g.mine, g.monitors = mine, all
 	var worldW int
 	g.pane, worldW = layout(all, mine)
 	g.tank = tank.Build(g.o.Seed, g.reef, tank.Pane{W: g.pane.w, H: g.pane.h, X: g.pane.x, World: worldW}, g.s.PlantDensity())
-	uploaded := map[*image.RGBA]*ebiten.Image{} // still layers repeat one image
-	for i, frames := range g.tank.LayerFrames() {
-		g.layers[i] = g.layers[i][:0]
-		for _, img := range frames {
-			if uploaded[img] == nil {
-				uploaded[img] = ebiten.NewImageFromImage(img)
-			}
-			g.layers[i] = append(g.layers[i], uploaded[img])
+	bg := image.NewRGBA(g.tank.Water.Rect)
+	draw.Draw(bg, bg.Rect, g.tank.Water, image.Point{}, draw.Src)
+	sand := g.tank.Items[0]
+	draw.Draw(bg, sand.Img.Rect.Add(image.Pt(sand.X, sand.Y)), sand.Img, image.Point{}, draw.Over)
+	g.bg = ebiten.NewImageFromImage(bg)
+	g.items = g.items[:0]
+	for i, it := range g.tank.Items[1:] {
+		s := scenery{x: float64(it.X), y: float64(it.Y), z: it.Z, poseX: float64(it.PoseX),
+			wx: float64(g.pane.x + it.RootX), phase: float64(i) * 2.39996} // the golden angle spreads phases evenly
+		if it.Poses == nil {
+			s.still = ebiten.NewImageFromImage(it.Img)
 		}
+		for _, p := range it.Poses {
+			s.poses = append(s.poses, ebiten.NewImageFromImage(p))
+		}
+		g.items = append(g.items, s)
 	}
 	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
 
@@ -189,14 +236,22 @@ func (g *game) Draw(screen *ebiten.Image) {
 	}
 	g.drawnTick = g.world.Tick / 2
 	secs := float64(g.world.Tick) / sim.TPS
-	sway := int(secs*g.s.SpeedFactor()/0.4) % tank.SwayFrames
-	screen.DrawImage(g.layers[0][sway], nil)
+	t := secs * g.s.SpeedFactor()
+	screen.DrawImage(g.bg, nil)
+	g.fx.drawSky(screen)
+	i := 0
+	upTo := func(z float64) { // scenery in front of what's drawn so far, back to front
+		for ; i < len(g.items) && g.items[i].z < z; i++ {
+			g.items[i].draw(screen, t)
+		}
+	}
+	upTo(0.3)
 	g.fx.drawRays(screen, secs)
 	g.drawFish(screen, 0)
-	screen.DrawImage(g.layers[1][sway], nil)
+	upTo(0.7)
 	g.drawFish(screen, 1)
 	g.fx.drawWater(screen)
-	screen.DrawImage(g.layers[2][sway], nil)
+	upTo(math.Inf(1))
 	g.drawFish(screen, 2)
 	g.fx.drawSurface(screen, secs)
 }
@@ -206,7 +261,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 func (g *game) fishY(x, d float64, grp sim.Group) float64 {
 	halfH := grp.Genome.H / 2
 	floor := float64(g.tank.Ground(min(max(int(x), 0), g.pane.w-1), tank.LayerZ[grp.Layer]))
-	top := 3 + halfH
+	top := float64(g.tank.SkyH) + 4 + halfH
 	return top + d*(floor-halfH-top)
 }
 

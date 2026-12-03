@@ -8,9 +8,9 @@ In the tray it uses no CPU and no GPU.
 
 Everything is generated from a seed in the same style as [bitsai](https://github.com/HighSkai/bitsai). There are no image files.
 
-<img src="docs/freshwater.png" alt="A freshwater tank: a harlequin school, a dwarf gourami and neon tetras among sword plants, vallisneria, stem plants and driftwood, with an air-stone bubble column and light rays" width="100%">
+<img src="docs/freshwater.png" alt="A freshwater iwagumi tank under a sky with clouds: a rare discus, a betta, platies and tetras over seiryu stones, crypts, red-topped rotala, vallisneria and a hairgrass carpet with a sand path" width="100%">
 
-<img src="docs/reef.png" alt="A reef tank: a blue tang, a clownfish pair above their anemone, green chromis, a royal gramma and a firefish over live rock with staghorn, sea fans and toadstool corals" width="100%">
+<img src="docs/reef.png" alt="A reef tank under a sky with clouds: a powder blue tang, a yellow tang and a clownfish pair at their anemone over low live-rock islands with staghorn, sea fans and zoanthids" width="100%">
 
 ## Install
 
@@ -30,8 +30,10 @@ choose **More info → Run anyway**.
 
 ## The cast
 
-Ten freshwater and seven reef species, each with its own body shape, fins, pattern and behavior: tetras and chromis school,
-corydoras forage on the sand and dash up for air, otos graze the glass, and clownfish stay by their anemone.
+Nineteen freshwater and thirteen reef species, each with its own body shape, fins, pattern and behavior. Most fish keep
+to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
+air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
+oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer.
 
 <img src="docs/fish.png" alt="Every species in three looks, facing both ways and turning" width="60%">
 
