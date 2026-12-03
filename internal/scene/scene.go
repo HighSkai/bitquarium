@@ -155,11 +155,27 @@ func (g *game) Update() error {
 	if g.crab != nil {
 		g.crab.update(g.s.SpeedFactor() / sim.TPS)
 	}
-	if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*6) == 0 { // now and then a fish lets out a bubble
-		grp := g.world.Groups[g.fx.r.IntN(len(g.world.Groups))]
-		f := g.world.Fish[grp.First+g.fx.r.IntN(grp.Size)]
-		if x := f.X - float64(g.pane.x); x > 0 && x < float64(g.pane.w) && f.D < 0.9 {
-			g.fx.emit(x+f.Facing*grp.Genome.L/2, g.fishY(x, f.D, grp), 1)
+	// Fish on this screen breathe out the odd bubble and leave a faint wake when they swim briskly.
+	for _, grp := range g.world.Groups {
+		cruise := grp.Genome.Speed * g.s.SpeedFactor()
+		for _, f := range g.world.Fish[grp.First : grp.First+grp.Size] {
+			x := f.X - float64(g.pane.x)
+			if x < 0 || x >= float64(g.pane.w) {
+				continue
+			}
+			y := g.fishY(x, f.D, grp)
+			if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*14) == 0 {
+				g.fx.emit(x+f.Facing*grp.Genome.L/2, y-1, 1)
+			}
+			if math.Abs(f.VX) > cruise*0.5 && f.D < 0.97 {
+				tail := x - f.Facing*grp.Genome.L*0.6
+				if g.fx.r.IntN(5) == 0 {
+					g.fx.addWake(tail, y+g.fx.r.Float64()*3-1.5, -f.Facing)
+				}
+				if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*3) == 0 { // a tiny bubble shed from the tail
+					g.fx.emit(tail, y, 1)
+				}
+			}
 		}
 	}
 	return nil
@@ -282,7 +298,7 @@ func (g *game) drawFish(screen *ebiten.Image, l int) {
 		if grp.Layer != l {
 			continue
 		}
-		for _, f := range g.world.Fish[grp.First : grp.First+grp.Size] {
+		for j, f := range g.world.Fish[grp.First : grp.First+grp.Size] {
 			x := f.X - float64(g.pane.x)
 			if x < -40 || x > float64(g.pane.w)+40 {
 				continue
@@ -296,7 +312,7 @@ func (g *game) drawFish(screen *ebiten.Image, l int) {
 			case f.Facing < 0:
 				frame += 4
 			}
-			y := g.fishY(x, f.D, grp)
+			y := g.fishY(x, f.D, grp) + math.Round(0.7*math.Sin(f.Phase*1.3+float64(j))) // a gentle bob with the tail beat
 			s := g.fish[gi][frame]
 			var op ebiten.DrawImageOptions
 			op.GeoM.Translate(math.Floor(x)-float64(s.rootX), math.Floor(y)-float64(s.rootY))

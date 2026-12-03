@@ -31,6 +31,7 @@ type fx struct {
 
 	bubbles    []bubble
 	motes      []mote
+	wakes      []wake
 	rays       []ray
 	surface    *ebiten.Image // the waterline band, redrawn each frame
 	surfacePix []byte
@@ -47,6 +48,9 @@ type bubble struct {
 }
 
 type mote struct{ x, y, vx, vy float64 }
+
+// wake is a fleck of stirred water left behind a swimming fish; life runs from 1 down to 0.
+type wake struct{ x, y, vx, life float64 }
 
 type ray struct {
 	img          *ebiten.Image
@@ -169,6 +173,15 @@ func (f *fx) update() {
 		}
 	}
 	f.bubbles = live
+	stirred := f.wakes[:0]
+	for _, w := range f.wakes {
+		w.x += w.vx * dt
+		w.y -= dt // drifting up a little
+		if w.life -= dt / 0.9; w.life > 0 {
+			stirred = append(stirred, w)
+		}
+	}
+	f.wakes = stirred
 	for i := range f.motes {
 		m := &f.motes[i]
 		m.vx += (f.r.Float64() - 0.5) * 0.3
@@ -205,7 +218,18 @@ func (f *fx) drawRays(screen *ebiten.Image, secs float64) {
 }
 
 // drawWater draws the bubbles and specks.
+// addWake leaves a fleck of stirred water at (x, y), drifting the way dir points.
+func (f *fx) addWake(x, y, dir float64) {
+	f.wakes = append(f.wakes, wake{x, y, dir * (1 + f.r.Float64()*2), 1})
+}
+
 func (f *fx) drawWater(screen *ebiten.Image) {
+	for _, w := range f.wakes {
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(math.Floor(w.x), math.Floor(w.y))
+		op.ColorScale.ScaleAlpha(float32(0.9 * w.life))
+		screen.DrawImage(f.dot, &op)
+	}
 	for _, m := range f.motes {
 		var op ebiten.DrawImageOptions
 		op.GeoM.Translate(math.Floor(m.x), math.Floor(m.y))
