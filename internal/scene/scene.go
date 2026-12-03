@@ -57,6 +57,7 @@ type game struct {
 	world    *sim.World
 	fish     [][]sprite // per group: the genome's frames
 	fx       *fx
+	crab     *crab // the rare crab, if it lives on this screen
 }
 
 type sprite struct {
@@ -151,6 +152,9 @@ func (g *game) Update() error {
 	}
 	g.caughtUp = g.caughtUp || g.world.Tick >= target
 	g.fx.update()
+	if g.crab != nil {
+		g.crab.update(g.s.SpeedFactor() / sim.TPS)
+	}
 	if g.s.Bubbles != "off" && g.fx.r.IntN(sim.TPS*6) == 0 { // now and then a fish lets out a bubble
 		grp := g.world.Groups[g.fx.r.IntN(len(g.world.Groups))]
 		f := g.world.Fish[grp.First+g.fx.r.IntN(grp.Size)]
@@ -202,6 +206,10 @@ func (g *game) place() {
 		g.items = append(g.items, s)
 	}
 	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
+	g.crab = nil
+	if cx, ok := tank.CrabX(g.o.Seed, worldW); ok && cx >= g.pane.x && cx < g.pane.x+g.pane.w {
+		g.crab = newCrab(g.o.Seed, cx-g.pane.x, g.pane.w)
+	}
 
 	g.world = sim.New(g.o.Seed, g.reef, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor(), float64(tank.AnemoneX(g.o.Seed, worldW)))
 	g.caughtUp = false
@@ -253,7 +261,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.fx.drawWater(screen)
 	upTo(math.Inf(1))
 	g.drawFish(screen, 2)
-	g.fx.drawSurface(screen, secs)
+	if g.crab != nil {
+		g.crab.draw(screen, g.tank)
+	}
+	g.fx.drawSurface(screen, t)
 }
 
 // fishY is the pane row of a fish's middle at column x and depth d: just under

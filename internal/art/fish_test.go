@@ -30,6 +30,13 @@ func TestFishFramesStayCentered(t *testing.T) {
 	}
 }
 
+func TestCrabFramesMatch(t *testing.T) {
+	f := Crab()
+	if f[0].C.W != f[1].C.W || f[0].C.H != f[1].C.H || f[0].C.Clipped || f[1].C.Clipped {
+		t.Fatal("the crab's two frames differ in size or drew past their canvas")
+	}
+}
+
 // TestFishSheet writes every species, three looks each, both ways and turning, at 4×:
 //
 //	BITQUARIUM_FISH=fish.png go test ./internal/art -run FishSheet

@@ -12,7 +12,7 @@ const Poses = 7
 // swayPerPixel is how far a plant's tip moves, per pixel of plant height.
 var swayPerPixel = map[string]float64{
 	"vallisneria": 0.03, "stem": 0.02, "sword": 0.014, "crypt": 0.012,
-	"fern": 0.02, "anubias": 0.008, "hairgrass": 0.05,
+	"fern": 0.02, "anubias": 0.008, "bacopa": 0.015, "hairgrass": 0.05,
 	"seafan": 0.022, "toadstool": 0.01, "anemone": 0.05, "caulerpa": 0.028,
 }
 

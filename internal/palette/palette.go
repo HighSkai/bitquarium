@@ -124,6 +124,7 @@ var mats = []Material{
 	// fish
 	{"silver", R("#FFFFFF", "#E4ECF2", "#B9C6D2", "#8796A6", "#5A6878", "#323C48")},
 	{"neon blue", Shifted("#2FB5F0")},
+	{"crab", Shifted("#D97757")},
 
 	// sky above the waterline, deepest at the top
 	{"sky", Shifted("#5FAEE3")},

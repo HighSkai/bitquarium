@@ -20,6 +20,9 @@ var Colors = map[string][]string{
 	"anubias":      {"dark leaf", "glossy green"},
 	"moss":         {"moss", "deep moss"},
 	"hairgrass":    {"spring green", "fresh green"},
+	"bacopa":       {"fresh green", "leaf green", "olive green"},
+	"bacopa tip":   {"copper", "coral", "fresh green"},
+	"urchin":       {"matte black", "purple", "burgundy", "violet"},
 	"staghorn":     {"sage", "ochre", "lilac", "coral", "blue-green"},
 	"staghorn tip": {"lilac", "cobalt", "spring green", "porcelain"},
 	"brain":        {"olive green", "ochre", "sage", "spring green", "coral"},
@@ -45,8 +48,8 @@ func plantCanvas(reach, h float64) (*canvas.Canvas, float64, float64) {
 // Vallisneria: long ribbon leaves from one crown, the background grass.
 func Vallisneria(r *rand.Rand, h float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(h, h)
-	for range 4 + r.IntN(5) {
-		leaf(c, rx+between(r, -3, 3), ry, between(r, -0.25, 0.25), h*between(r, 0.6, 1), between(r, -0.6, 0.6),
+	for range 3 + r.IntN(4) { // mostly upright, so neighbors' blades don't tangle
+		leaf(c, rx+between(r, -3, 3), ry, between(r, -0.12, 0.12), h*between(r, 0.6, 1), between(r, -0.3, 0.3),
 			ribbon(between(r, 0.9, 1.3)), mat, int8(r.IntN(8)))
 	}
 	return finish(c, rx, ry, nil, true)
@@ -76,6 +79,27 @@ func StemPlant(r *rand.Rand, h float64, green, tip uint8) Sprite {
 	}
 	canvas.Thin(c)
 	return finish(c, rx, ry, nil, false)
+}
+
+// Bacopa: upright stems with pairs of small round leaves all the way up,
+// chunkier than cabomba, turning to tip color at the top.
+func Bacopa(r *rand.Rand, h float64, green, tip uint8) Sprite {
+	c, rx, ry := plantCanvas(h*0.4, h)
+	for range 1 + r.IntN(3) {
+		stem := leaf(c, rx+between(r, -h*0.06, h*0.06), ry, between(r, -0.08, 0.08), h*between(r, 0.75, 1), between(r, -0.15, 0.15), line, green, 0)
+		for i := 4; i < len(stem); i += 3 {
+			t := float64(i) / float64(len(stem))
+			mat := green
+			if t > 0.7 {
+				mat = tip
+			}
+			n := stem[i]
+			for _, side := range []float64{-1, 1} {
+				leaf(c, n.X, n.Y, side*between(r, 0.9, 1.25), 3.5*(1-0.3*t), -side*0.4, oval(1.2), mat, 2)
+			}
+		}
+	}
+	return finish(c, rx, ry, nil, true)
 }
 
 // Sword: a rosette of broad pointed leaves on stalks, the centerpiece plant.

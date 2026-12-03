@@ -33,7 +33,8 @@ choose **More info → Run anyway**.
 Nineteen freshwater and thirteen reef species, each with its own body shape, fins, pattern and behavior. Most fish keep
 to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
 air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
-oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer.
+oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer. And
+about one in four has a little orange crab scuttling along the sand.
 
 <img src="docs/fish.png" alt="Every species in three looks, facing both ways and turning" width="60%">
 

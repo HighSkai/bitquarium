@@ -20,6 +20,8 @@ import (
 type fx struct {
 	r          *rand.Rand
 	w, h, skyH int
+	px         int         // the pane's left edge in the world, so the waterline runs on across bezels
+	water      *image.RGBA // sky and water, for the waterline's background
 	speed      float64
 	stone      *[2]int
 	stoneRate  float64 // air-stone bubbles per second
@@ -27,14 +29,16 @@ type fx struct {
 	pearlEvery float64 // seconds between pearls from one spot, on average
 	carry      float64 // fractional bubbles owed by the air stone
 
-	bubbles []bubble
-	motes   []mote
-	rays    []ray
-	surface [4]*ebiten.Image
-	clouds  []cloud
-	bubble  [4]*ebiten.Image // radius 1, 2, 3 and a popping ring
-	dot     *ebiten.Image
-	speck   color.RGBA
+	bubbles    []bubble
+	motes      []mote
+	rays       []ray
+	surface    *ebiten.Image // the waterline band, redrawn each frame
+	surfacePix []byte
+	hi, lo     color.RGBA
+	clouds     []cloud
+	bubble     [4]*ebiten.Image // radius 1, 2, 3 and a popping ring
+	dot        *ebiten.Image
+	speck      color.RGBA
 }
 
 type bubble struct {
@@ -60,7 +64,7 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	if t.Reef {
 		water = palette.Mat(palette.ID("reef water"))
 	}
-	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
+	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, px: t.X, water: t.Water, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
 	switch bubbles {
 	case "some":
 		f.stoneRate, f.pearls, f.pearlEvery = 3, t.Pearls(r, 6), 5
@@ -108,26 +112,9 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		f.rays = append(f.rays, ray{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W), r.Float64() * 6, 0.05 + 0.1*r.Float64()})
 	}
 
-	// The waterline: sky above it, a bright crest along it and water below,
-	// rippling over four frames. The band covers the rows the ripple reaches.
-	for i := range f.surface {
-		img := image.NewRGBA(image.Rect(0, 0, t.W, 6))
-		for x := range t.W {
-			crest := t.SkyH + int(math.Round(1.3*math.Sin(float64(x)/7+float64(i)*math.Pi/2)+0.6*math.Sin(float64(t.X+x)/23)))
-			for yy := range 6 {
-				y := t.SkyH - 3 + yy
-				switch {
-				case y < crest:
-					img.SetRGBA(x, yy, t.Water.RGBAAt(x, min(y, t.SkyH-1)))
-				case y == crest:
-					img.SetRGBA(x, yy, hi)
-				default:
-					img.SetRGBA(x, yy, lo)
-				}
-			}
-		}
-		f.surface[i] = ebiten.NewImageFromImage(img)
-	}
+	f.hi, f.lo = hi, lo
+	f.surface = ebiten.NewImage(t.W, surfaceRows)
+	f.surfacePix = make([]byte, 4*t.W*surfaceRows)
 	return f
 }
 
@@ -236,8 +223,40 @@ func (f *fx) drawWater(screen *ebiten.Image) {
 	}
 }
 
-func (f *fx) drawSurface(screen *ebiten.Image, secs float64) {
+// surfaceRows is how tall the waterline band is: the crest moves up to 4 rows either way.
+const surfaceRows = 9
+
+// crest is the waterline's offset in rows at world x and time t: three slow
+// waves of different lengths, and now and then a swell a pixel or two taller.
+func crest(wx, t float64) int {
+	v := 0.8*math.Sin(wx/13+t*0.45) + 0.45*math.Sin(wx/6.3-t*0.7+1.3) + 0.35*math.Sin(wx/31+t*0.25+2.1)
+	if g := gust(wx/37 + t*0.12); math.Abs(g) > 0.6 {
+		v += math.Copysign((math.Abs(g)-0.6)*5, g) // up to two rows, rarely
+	}
+	return int(math.Round(v))
+}
+
+// drawSurface redraws the waterline band for time t (already scaled by the
+// Speed setting): sky above the crest, a bright crest, water below.
+func (f *fx) drawSurface(screen *ebiten.Image, t float64) {
+	top := f.skyH - surfaceRows/2
+	for x := range f.w {
+		c := f.skyH + crest(float64(f.px+x), t)
+		for yy := range surfaceRows {
+			y := top + yy
+			col := f.lo
+			switch {
+			case y < c:
+				col = f.water.RGBAAt(x, min(y, f.skyH-1))
+			case y == c:
+				col = f.hi
+			}
+			i := 4 * (yy*f.w + x)
+			f.surfacePix[i], f.surfacePix[i+1], f.surfacePix[i+2], f.surfacePix[i+3] = col.R, col.G, col.B, 255
+		}
+	}
+	f.surface.WritePixels(f.surfacePix)
 	var op ebiten.DrawImageOptions
-	op.GeoM.Translate(0, float64(f.skyH-3))
-	screen.DrawImage(f.surface[int(secs*2.5*f.speed)%4], &op)
+	op.GeoM.Translate(0, float64(top))
+	screen.DrawImage(f.surface, &op)
 }

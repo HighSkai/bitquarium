@@ -61,6 +61,15 @@ func (t *Tank) Ground(x int, z float64) int {
 	return top + int(z*float64(t.H-top)*0.8)
 }
 
+// CrabX is where the rare crab lives in a world worldW pixels wide, if this
+// tank has one (about one in four). Like the anemone, it comes from the seed.
+func CrabX(seed uint64, worldW int) (int, bool) {
+	if hash(seed, 99) > -0.5 {
+		return 0, false
+	}
+	return int(float64(worldW) * (0.1 + 0.4*(hash(seed, 98)+1))), true
+}
+
 // AnemoneX is where the clownfishes' anemone sits in a reef world worldW pixels
 // wide. The tank and the fish both need it, so it comes from the seed alone.
 func AnemoneX(seed uint64, worldW int) int {
@@ -162,6 +171,8 @@ func (b *builder) grow(kind string, h float64, mat, mat2 uint8) art.Sprite {
 		return art.Moss(r, h, mat)
 	case "hairgrass":
 		return art.Hairgrass(r, h, mat)
+	case "bacopa":
+		return art.Bacopa(r, h, mat, mat2)
 	case "staghorn":
 		return art.Staghorn(r, h, mat, mat2)
 	case "brain":
@@ -194,6 +205,8 @@ func (b *builder) colors(kind string) (uint8, uint8) {
 		return mat, mat
 	case "staghorn":
 		return mat, art.Pick(b.r, "staghorn tip")
+	case "bacopa":
+		return mat, art.Pick(b.r, "bacopa tip")
 	}
 	return mat, mat
 }
@@ -237,7 +250,7 @@ func (b *builder) rows(far, near []string, spacing, low, high, density float64, 
 					}
 				}
 				mat, mat2 = b.colors(kind)
-				left = 2 + r.IntN(3)
+				left = 2 + r.IntN(2)
 			}
 			left--
 			open := false
@@ -252,7 +265,7 @@ func (b *builder) rows(far, near []string, spacing, low, high, density float64, 
 		}
 	}
 	row(far, W*0.02, 0, 0.05, 1, 1)
-	row(near, W*0.02+step/2, 0.16, 0.22, 0.62, 0.65) // a partial row, so the far plants show between
+	row(near, W*0.02+step/2, 0.16, 0.22, 0.62, 0.5) // a partial row, so the far plants show between
 }
 
 // shape picks the back's outline: a U, a slope down from behind the focal
@@ -268,9 +281,9 @@ func (b *builder) shape() func(u float64) float64 {
 	return func(u float64) float64 { return 0.25 + 0.75*math.Exp(-math.Pow((u-uf)*3, 2)) }
 }
 
-// onStones grows up to n plants on the stones' ledges, the way moss,
-// anubias and ferns are tied onto rock in real tanks.
-func (b *builder) onStones(n int) {
+// mossy grows moss on up to n of the rocks' ledges. Moss is the only thing
+// that grows on rock; every other plant and coral stands on the sand.
+func (b *builder) mossy(n int) {
 	var ledges []anchor
 	for _, a := range b.attach {
 		if a.kind == "rock" {
@@ -279,14 +292,7 @@ func (b *builder) onStones(n int) {
 	}
 	b.r.Shuffle(len(ledges), func(i, j int) { ledges[i], ledges[j] = ledges[j], ledges[i] })
 	for _, a := range ledges[:min(n, len(ledges))] {
-		switch k := b.r.IntN(4); {
-		case k < 2:
-			b.place("moss", art.Moss(b.r, b.waterH*between(b.r, 0.07, 0.1), art.Pick(b.r, "moss")), a.x, a.y, a.z)
-		case k == 2:
-			b.place("anubias", art.Anubias(b.r, b.waterH*between(b.r, 0.07, 0.09), art.Pick(b.r, "anubias")), a.x, a.y, a.z)
-		default:
-			b.place("fern", art.JavaFern(b.r, b.waterH*between(b.r, 0.1, 0.14), art.Pick(b.r, "fern")), a.x, a.y, a.z)
-		}
+		b.place("moss", art.Moss(b.r, b.waterH*between(b.r, 0.07, 0.11), art.Pick(b.r, "moss")), a.x, a.y, a.z)
 	}
 }
 
@@ -320,7 +326,7 @@ func (b *builder) freshwater(density float64) {
 
 	switch r.IntN(3) {
 	case 0: // Iwagumi: a main stone and its companions, all leaning one way, crypts in front of them
-		b.rows([]string{"vallisneria", "stem"}, []string{"stem", "vallisneria"}, 20, 0.35, 0.85, density, b.shape())
+		b.rows([]string{"vallisneria", "bacopa", "stem"}, []string{"bacopa", "vallisneria"}, 26, 0.35, 0.85, density, b.shape())
 		mw := h * between(r, 0.3, 0.4)
 		b.plant("rock", art.Rock(r, mw, mw*between(r, 0.95, 1.2), b.lean, seiryu), b.focal, 0.45)
 		side := float64(sign(r))
@@ -333,7 +339,7 @@ func (b *builder) freshwater(density float64) {
 			b.specimens("crypt", 2, b.focal+int(side*mw*1.3), h*0.18, 0.62, h*0.13)
 		}
 	case 1: // Nature: driftwood with ferns, anubias and moss at its feet, swords at the other third
-		b.rows([]string{"stem", "vallisneria"}, []string{"vallisneria", "stem"}, 20, 0.35, 0.85, density, b.shape())
+		b.rows([]string{"stem", "vallisneria", "bacopa"}, []string{"bacopa", "vallisneria"}, 26, 0.35, 0.85, density, b.shape())
 		wood := palette.ID([]string{"driftwood", "deadwood"}[r.IntN(2)])
 		it := b.plant("wood", art.Wood(r, h*between(r, 0.45, 0.6), wood), b.focal, 0.4)
 		reach := float64(it.Img.Rect.Dx()) / 3
@@ -343,14 +349,15 @@ func (b *builder) freshwater(density float64) {
 		b.specimens("moss", 1, b.focal, 0, 0.62, h*0.1)
 		b.specimens("sword", 3, other, h*0.36, 0.42, h*0.4)
 	default: // Dutch: no hardscape, a sword centerpiece and terraces of crypts
-		b.rows([]string{"stem"}, []string{"vallisneria", "stem"}, 17, 0.35, 0.85, density, b.shape())
+		b.rows([]string{"stem", "bacopa"}, []string{"bacopa", "vallisneria"}, 22, 0.35, 0.85, density, b.shape())
 		b.specimens("sword", 3, b.focal, h*0.4, 0.4, h*0.46)
 		b.specimens("crypt", 3, other, h*0.22, 0.5, h*0.2)
 		if density >= 1 {
 			b.specimens("crypt", 2, (b.focal+other)/2, h*0.2, 0.58, h*0.15)
 		}
 	}
-	b.onStones(1 + r.IntN(2) + int(density))
+	b.mossy(r.IntN(2) + int(density))
+	b.specimens("moss", 2, b.focal+int(sign(r))*int(h*0.5), h*0.12, 0.66, h*0.09)
 
 	// Front: a hairgrass carpet with an open sand path running back between the groups.
 	path := (b.focal + other) / 2
@@ -411,7 +418,7 @@ func (b *builder) reef(density float64) {
 		island(other, 0.6)
 	}
 
-	// Corals on the rock tops: three kinds per tank, one color each.
+	// Corals on the sand around and in front of the rock: three kinds per tank, one color each.
 	coral := []string{"staghorn", "brain", "mushrooms", "zoanthids", "toadstool", "seafan"}
 	r.Shuffle(len(coral), func(i, j int) { coral[i], coral[j] = coral[j], coral[i] })
 	var looks [3][2]uint8
@@ -419,10 +426,18 @@ func (b *builder) reef(density float64) {
 		looks[i][0], looks[i][1] = b.colors(coral[i])
 	}
 	size := map[string]float64{"staghorn": 0.24, "brain": 0.11, "mushrooms": 0.11, "zoanthids": 0.1, "toadstool": 0.17, "seafan": 0.26}
-	r.Shuffle(len(b.attach), func(i, j int) { b.attach[i], b.attach[j] = b.attach[j], b.attach[i] })
-	for i, a := range b.attach[:min(len(b.attach), 3+int(5*density))] {
+	for i := range 3 + int(5*density) {
 		k := coral[i%3]
-		b.place(k, b.grow(k, h*size[k]*between(r, 0.8, 1.2), looks[i%3][0], looks[i%3][1]), a.x, a.y, a.z)
+		cx := b.focal
+		if i%2 == 1 && r.IntN(3) > 0 {
+			cx = other
+		}
+		x := cx + int(between(r, -0.6, 0.6)*h)
+		b.plant(k, b.grow(k, h*size[k]*between(r, 0.8, 1.2), looks[i%3][0], looks[i%3][1]), x, between(r, 0.6, 0.76))
+	}
+	b.mossy(r.IntN(3))
+	for range 2 + r.IntN(3) { // sea urchins on the open sand
+		b.plant("urchin", art.Urchin(r, between(r, 2.5, 4), art.Pick(r, "urchin")), r.IntN(W), between(r, 0.62, 0.95))
 	}
 
 	// The anemone, if it falls on this screen.

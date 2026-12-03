@@ -145,9 +145,9 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - **Shapes.** Use `canvas.Spline` + `canvas.Tube` for leaves, eelgrass ribbons, fins, driftwood and coral branches. Use `Shade` for
   lighting from the top left.
 - **Cleanup.** Every sprite ends with `Outline`, `Thin` and `Despeckle`, exactly like bitsai's parts.
-- **Grounding.** Plants are planted in the sand at a depth (x along the glass, z from back to front), and rocks never pile on
-  rocks. The substrate gives a height map. Rock tops are ledges where corals, and on freshwater stones moss, anubias and
-  ferns, grow. Clownfish use their anemone as a home point. Nothing floats and nothing clips.
+- **Grounding.** Everything is planted in the sand at a depth (x along the glass, z from back to front), and rocks never pile
+  on rocks. The substrate gives a height map. Moss is the only thing that grows on rock (mossy stones in both themes); every
+  other plant, coral and urchin stands on the sand. Clownfish use their anemone as a home point. Nothing floats and nothing clips.
 - **Sky and water.** A strip of sky with small drifting clouds sits above a rippling waterline. Sky and water are vertical
   gradients through their ramps with the in-between colors added, cross-hatched band to band with 4×4 Bayer dithering instead
   of smooth blending. This is the main 16-bit cue. Freshwater is tinted teal-green and reef is clear blue.
@@ -171,7 +171,10 @@ They are under `internal/` in bitsai, so Go won't let another module import them
 - The front is a hairgrass carpet with an open sand path running back, pebbles along its edges.
 - Each screen has one focal point at about a third of its width, never in the center. The substrate slopes up toward the back.
 - Reef tanks have low, wide rock islands at the thirds (rocks side by side and front to back, never piled up), three coral kinds
-  in one color each on the rock tops, sea fans, staghorn and caulerpa in clumps along the back, and colonies on the open sand.
+  in one color each on the sand around and in front of the rock, sea fans, staghorn and caulerpa along the back, sea urchins
+  and colonies on the open sand.
+- Back rows mix three shapes so neighbors never blur together: upright eelgrass ribbons, fine-leaved stem plants and chunky
+  paired-leaf bacopa.
 
 ## Reference species
 
@@ -263,7 +266,9 @@ lionfish (white with dark red bands) and porcupine puffer (round, spotted).
   Bubbles wobble as they rise, speed up, and pop in two frames at the surface.
 - **Light rays.** 3–6 slanted, dithered beams from the surface that slowly drift and pulse.
 - **Sky and waterline.** 2–4 small pixel clouds drift across the sky strip. The waterline is a bright crest with sky above
-  and water below, rippling over 4 frames.
+  and water below, redrawn every frame from three slow waves of different lengths plus a rare swell of one or two pixels.
+- **The crab.** About one tank in four has a blocky orange crab that scuttles sideways along the front of the sand, stops
+  for a while and sets off again.
 - **Particles.** Slowly drifting specks, which make the water look deep for almost no cost.
 - **Caustics** (the moving light pattern on the sand) come later, in milestone 7.
 

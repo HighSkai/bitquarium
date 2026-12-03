@@ -168,6 +168,31 @@ func Anemone(r *rand.Rand, h float64, mat uint8) Sprite {
 	return finish(c, rx, ry, nil, true)
 }
 
+// Urchin is a round sea urchin bristling with spines, resting on the sand.
+func Urchin(r *rand.Rand, rad float64, mat uint8) Sprite {
+	c, rx, ry := plantCanvas(rad*2.4, rad*2.6)
+	cy := ry - rad*0.8
+	n := 16 + r.IntN(8)
+	for i := range n { // spines first, behind the body
+		a := (float64(i) + between(r, -0.3, 0.3)) / float64(n) * 2 * math.Pi
+		dx, dy := math.Cos(a), math.Sin(a)
+		if dy > 0.3 {
+			continue // not down into the sand
+		}
+		l := rad * between(r, 0.9, 1.5)
+		canvas.Tube(c, []canvas.P{{X: rx + dx*rad*0.8, Y: cy + dy*rad*0.7, R: 0.5}, {X: rx + dx*(rad+l), Y: cy + dy*(rad*0.85+l), R: 0.5}}, mat, 0)
+	}
+	for y := range c.H {
+		for x := range c.W {
+			dx, dy := float64(x)+0.5-rx, (float64(y)+0.5-cy)/0.85
+			if dx*dx+dy*dy < rad*rad && float64(y) <= ry {
+				c.Set(x, y, mat, canvas.Shade(-(dx+dy)/rad*0.8), 1)
+			}
+		}
+	}
+	return finish(c, rx, ry, nil, true)
+}
+
 // Caulerpa is grape caulerpa: upright stems carrying little bead-like grapes.
 func Caulerpa(r *rand.Rand, h float64, mat uint8) Sprite {
 	c, rx, ry := plantCanvas(h*0.6, h)
