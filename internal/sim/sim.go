@@ -7,6 +7,7 @@ package sim
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 
 	"github.com/HighSkai/bitquarium/internal/art"
 )
@@ -37,7 +38,15 @@ type Fish struct {
 	ox, od  float64 // its spot in the school, behind and beside the leader
 	hx      float64 // home, for fish that stay near one place
 	solo    int     // ticks a school fish has left to wander on its own
+	hungry  bool    // it was after food last tick
 	r       *rand.Rand
+}
+
+// Flake is a bit of fish food, sinking until a fish eats it.
+type Flake struct {
+	X, D float64 // world x; depth as a fish in the middle layer sees it, 1 on the sand
+	Kind int     // which color and size, 0–3
+	rest int     // ticks it has lain on the sand
 }
 
 type World struct {
@@ -45,7 +54,32 @@ type World struct {
 	Speed  float64
 	Groups []Group
 	Fish   []Fish
+	Food   []Flake
 	Tick   int64
+}
+
+// Feed drops a pinch of food at world x, depth d: a few flakes, scattered a
+// little. Every pane must feed at the same tick to stay in step.
+func (w *World) Feed(x, d float64) {
+	r := rand.New(rand.NewPCG(uint64(w.Tick), math.Float64bits(x)^math.Float64bits(d)))
+	for range 2 + r.IntN(3) {
+		w.Food = append(w.Food, Flake{
+			X: clamp(x+r.Float64()*8-4, margin+6, w.W-margin-6), D: clamp(d+r.Float64()*0.04-0.02, 0, 1), Kind: r.IntN(4)})
+	}
+}
+
+// Where a flake shows on screen and where a fish does at the same depth
+// differ by layer (the sand is nearer the glass in front) and by the fish's
+// height. These rows of a 270-row pane, with tank.LayerZ, find the depth at
+// which a fish looks level with a flake; real screens are close enough.
+const top0 = 24.0 // the first row under the waterline
+
+var floor0 = [3]float64{232.7, 245.7, 257.0} // the sand under each layer
+
+// level is the depth at which a fish of g looks level with a flake at depth d.
+func level(d float64, g *Group) float64 {
+	hh := g.Genome.H / 2
+	return clamp((top0+d*(floor0[1]-top0)-top0-hh)/(floor0[g.Layer]-2*hh-top0), 0, 1)
 }
 
 // PerScreen is how many fish a screen gets for the Fish setting.
@@ -165,6 +199,15 @@ func New(seed uint64, theme string, w float64, screens, perScreen int, speed, an
 
 // Step advances the world one tick.
 func (w *World) Step() {
+	for i := 0; i < len(w.Food); i++ { // food sinks, and soon goes into the sand if no one eats it
+		fl := &w.Food[i]
+		if fl.D = min(1, fl.D+0.025*w.Speed*dt); fl.D == 1 {
+			if fl.rest++; fl.rest > 40*TPS {
+				w.Food = slices.Delete(w.Food, i, i+1)
+				i--
+			}
+		}
+	}
 	for gi := range w.Groups {
 		g := &w.Groups[gi]
 		s := g.Genome.Species
@@ -173,22 +216,45 @@ func (w *World) Step() {
 		for i := g.First; i < g.First+g.Size; i++ {
 			f := &w.Fish[i]
 			follow := s.School && i != g.First && f.solo == 0
-			if follow { // hold a loose spot behind the leader
-				f.tx = clamp(lead.X-lead.Facing*f.ox, margin, w.W-margin)
-				f.td = clamp(lead.D+f.od, s.Zone[0], s.Zone[1])
-				if f.r.IntN(TPS*25) == 0 { // now and then one wanders off for a while
-					f.solo, f.wait = TPS*(4+f.r.IntN(10)), 0
+			meal := -1 // the flake it's after, if there's food
+			for k, fl := range w.Food {
+				if meal < 0 || math.Hypot(fl.X-f.X, (level(fl.D, g)-f.D)*depth) < math.Hypot(w.Food[meal].X-f.X, (level(w.Food[meal].D, g)-f.D)*depth) {
+					meal = k
 				}
-			} else {
+			}
+			switch {
+			case meal >= 0: // dash for the nearest flake, mouth first
+				fl := w.Food[meal]
+				side := 1.0
+				if fl.X < f.X {
+					side = -1
+				}
+				f.tx, f.td, f.hungry = clamp(fl.X-side*g.Genome.L*0.4, margin, w.W-margin), level(fl.D, g), true
+			case !follow:
+				if f.hungry { // all gone: back to its own business
+					f.hungry, f.wait = false, 0
+				}
 				f.choose(s, w.W)
 				if f.solo > 0 {
 					f.solo--
 				}
 			}
+			if follow && meal < 0 { // hold a loose spot behind the leader
+				f.hungry = false
+				f.tx = clamp(lead.X-lead.Facing*f.ox, margin, w.W-margin)
+				f.td = clamp(lead.D+f.od, s.Zone[0], s.Zone[1])
+				if f.r.IntN(TPS*25) == 0 { // now and then one wanders off for a while
+					f.solo, f.wait = TPS*(4+f.r.IntN(10)), 0
+				}
+			}
 			dx, dd := f.tx-f.X, (f.td-f.D)*depth
 			dist := math.Hypot(dx, dd)
-			want := cruise * min(1, dist/20)
-			if follow {
+			want, acc := cruise*min(1, dist/20), cruise*1.5*dt
+			switch {
+			case meal >= 0: // food! several times its usual pace, and quick off the mark
+				want = max(cruise*5, 12) * min(1, dist/8)
+				acc = want * 1.5 * dt
+			case follow:
 				want *= 1.3 // followers catch up
 			}
 			var vx, vd float64
@@ -206,7 +272,6 @@ func (w *World) Step() {
 					vd += ed / d * cruise * 0.5
 				}
 			}
-			acc := cruise * 1.5 * dt
 			f.VX += clamp(vx-f.VX, -acc, acc)
 			f.VD += clamp(vd-f.VD, -acc, acc)
 			if f.Turning > 0 {
@@ -220,6 +285,9 @@ func (w *World) Step() {
 			f.X = clamp(f.X+f.VX*dt, margin, w.W-margin)
 			f.D = clamp(f.D+f.VD/depth*dt, 0, 1)
 			f.Phase += dt * (1.2 + 3*math.Hypot(f.VX, f.VD)/max(cruise, 1))
+			if meal >= 0 && math.Hypot(f.tx-f.X, (f.td-f.D)*depth) < 2.5 {
+				w.Food = slices.Delete(w.Food, meal, meal+1) // gulp
+			}
 		}
 	}
 	w.Tick++

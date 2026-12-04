@@ -75,3 +75,40 @@ func TestClownfishStayHome(t *testing.T) {
 		}
 	}
 }
+
+// A pinch of food draws the fish in fast, all of it gets eaten long before it
+// would sink into the sand, the fish then go back about their business, and
+// panes that feed at the same tick stay in step.
+func TestFeedingIsEatenAndFishSettle(t *testing.T) {
+	for _, theme := range []string{"fresh", "reef", "deep"} {
+		a, b := New(7, theme, 412, 1, 10, 0.6, 200), New(7, theme, 412, 1, 10, 0.6, 200)
+		for range 5 * TPS {
+			a.Step()
+			b.Step()
+		}
+		a.Feed(150, 0.2)
+		b.Feed(150, 0.2)
+		if len(a.Food) < 2 || len(a.Food) > 4 {
+			t.Fatalf("%s: a pinch is %d flakes", theme, len(a.Food))
+		}
+		ticks := 0
+		for len(a.Food) > 0 {
+			if ticks++; ticks > 30*TPS {
+				t.Fatalf("%s: %d flakes still uneaten after 30 s", theme, len(a.Food))
+			}
+			a.Step()
+			b.Step()
+		}
+		a.Step()
+		b.Step()
+		for i, f := range a.Fish {
+			if f.hungry {
+				t.Fatalf("%s: fish %d still after food that's gone", theme, i)
+			}
+			if g := b.Fish[i]; f.X != g.X || f.D != g.D {
+				t.Fatalf("%s: fish %d differs between panes after feeding", theme, i)
+			}
+		}
+		t.Logf("%s: eaten in %.1f s", theme, float64(ticks)/TPS)
+	}
+}

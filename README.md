@@ -21,6 +21,8 @@ choose **More info → Run anyway**.
 ## Using it
 
 - Bitquarium sits in the tray, under the `^` by the clock. **Left-click** the clownfish to open the aquarium, and press `Esc` to close it.
+- **Click** anywhere in the water to drop a pinch of food. The fish dash over to eat it, then go back to swimming as before.
+  Move the mouse to see where you're pointing; the pointer hides again when it's still.
 - It also opens by itself when the PC has been idle for 5 minutes, but not while you're gaming, watching fullscreen video,
   presenting, or locked. Your monitors still turn off on their normal power-plan timer.
 - **Right-click** for everything else: tank type (random or any of the eight below), how many fish, how dense the plants and corals are,

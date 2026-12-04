@@ -1,9 +1,10 @@
 // Package scene is one pane: the aquarium on one monitor, showing its slice of
 // a tank that spans every monitor.
 //
-// Panes never talk to each other. Each builds the same fish from the shared
-// seed and steps them to the tick the shared start time says it is, so a fish
-// leaving one screen arrives on the next.
+// Each pane builds the same fish from the shared seed and steps them to the
+// tick the shared start time says it is, so a fish leaving one screen arrives
+// on the next. The only thing panes share is a small file of feedings (see
+// feed.go), so food dropped on one screen falls on every pane's fish alike.
 package scene
 
 import (
@@ -63,6 +64,15 @@ type game struct {
 	jellies  []*jelly
 	crab     *crab // the rare crab, if it lives on this screen
 	lidUp    bool  // the treasure chest's lid was up last update
+
+	feedings []feeding // every feeding this aquarium has had, in tick order
+	fed      int       // how many of them this world has had
+	heard    int64     // how far into the feeding file this pane has read
+	flakes   [4]*ebiten.Image
+	cursor   [2]int // where the mouse was last update
+	pointed  bool   // cursor holds a real position
+	showing  bool   // the mouse is visible
+	still    int    // updates since it last moved
 }
 
 type sprite struct {
@@ -144,6 +154,9 @@ func Run(o Options) error {
 	ebiten.SetScreenClearedEveryFrame(false) // lets Draw skip frames and keep the last one on screen
 	g.beat.Store(time.Now().UnixNano())
 	go g.watch()
+	if o.Monitor == 0 {
+		go sweepFeeds()
+	}
 	// Single thread, so Update runs on the window's thread, where AllowDisplaySleep has to be called.
 	// A transparent screen has Windows compose the aquarium like any other window
 	// (and Ebitengine draw it with OpenGL), instead of flipping a full-screen
@@ -169,7 +182,15 @@ func (g *game) Update() error {
 	if g.caughtUp && target-g.world.Tick > 5*sim.TPS {
 		return fmt.Errorf("%w by %.1f s", ErrResync, float64(target-g.world.Tick)/sim.TPS)
 	}
+	g.pointer()
+	if x, y := ebiten.CursorPosition(); inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && x >= 0 && y >= 0 && x < g.pane.w && y < g.pane.h {
+		g.click(x, y)
+	}
+	if g.updates%2 == 0 {
+		g.hear()
+	}
 	for steps := 0; g.world.Tick < target && steps < 4*sim.TPS; steps++ { // a big catch-up is spread over a few frames
+		g.feedDue()
 		g.world.Step()
 	}
 	g.caughtUp = g.caughtUp || g.world.Tick >= target
@@ -304,6 +325,10 @@ func (g *game) place() {
 	}
 
 	g.world = sim.New(g.o.Seed, g.theme, float64(worldW), len(all), sim.PerScreen(g.s.Fish), g.s.SpeedFactor(), float64(tank.AnemoneX(g.o.Seed, worldW)))
+	g.fed = 0 // a new world has had none of the feedings: it replays them as it catches up
+	if g.flakes[0] == nil {
+		g.flakes = flakeImages()
+	}
 	g.caughtUp = false
 	fog := g.tank.Fog()
 	g.fish = g.fish[:0]
@@ -346,6 +371,7 @@ func (g *game) Draw(screen *ebiten.Image) {
 	g.drawFish(screen, 0)
 	upTo(0.7)
 	g.drawFish(screen, 1)
+	g.drawFood(screen, secs)
 	for _, j := range g.jellies {
 		j.draw(screen)
 	}

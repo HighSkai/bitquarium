@@ -18,7 +18,7 @@ a dark outline on the bottom and right edges, and pixel cleanup passes.
 | Tray | **`fyne.io/systray` v1.12** | Native tray icon, submenus, checkboxes and left-click (`SetOnTapped`). |
 | Windows calls | **`golang.org/x/sys/windows`** | Idle time, fullscreen check, job objects, registry. No other dependencies. |
 | Tank type | **Freshwater or reef, picked at random each launch** | Your choice. The tray can also lock it to one. |
-| Closing | **`Esc` only** | Mouse and other keys do nothing, so it can run as decor. |
+| Closing | **`Esc` only** | Other keys and the mouse don't close it, so it can run as decor. A click feeds the fish. |
 | Repo | **Public, MIT** (same as bitsai) | Public lets the auto-updater read GitHub Releases. |
 
 ## How it stays at zero cost in the background
@@ -80,6 +80,12 @@ This is needed because Windows won't give keyboard focus to a window started in 
 always starts that way. Panes are always-on-top for the same reason, so they cover the screen without needing focus.
 If any pane exits, the tray ends the rest. All panes are in a Windows **job object** with kill-on-close,
 so they also exit if the tray crashes.
+
+**Feeding.** Moving the mouse shows the pointer (it hides again after 3 s still), and a left click drops 2–4 flakes
+there. Every pane runs its own copy of the world, so a click is appended to `%TEMP%itquarium-feed-<start>.txt` for a
+tick 9 ticks ahead; each pane reads that file and feeds its world at that tick, and a pane that rebuilds replays them all.
+Flakes sink to the sand and rot after 40 s. Each fish dashes for its nearest flake at about five times its cruise speed,
+eats it on reaching it, and goes back to what it was doing once none are left.
 
 **Sleep / resume.** If a pane falls more than 5 s behind its clock (because the PC slept), it exits with code 3.
 The tray then restarts every pane with the same seed and a new start time, instead of making each pane replay hours of ticks.
@@ -383,7 +389,7 @@ the icon and version resources (go-winres), `-X internal/update.Version=<tag>`, 
 ## Left out on purpose
 
 - A settings window. The tray menu is the only UI, as you asked.
-- Mouse interaction, sound, and macOS/Linux support. The idle check, fullscreen check and job object are Windows-only.
+- Sound and macOS/Linux support. The idle check, fullscreen check and job object are Windows-only.
 - Automatic update checks. Updates are only checked when you click the menu item.
 - Code signing. Without it, Windows SmartScreen warns the first time a downloaded exe runs. Signing costs money every year.
 
