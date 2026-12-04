@@ -36,8 +36,10 @@ type fx struct {
 	coins      []coin
 	coin       [2]*ebiten.Image // face on and edge on, flickering as it tumbles
 	frozen     bool             // under the ice: no sky, no waterline
-	tint       *ebiten.Image    // the water's murk, washed over everything below the surface
+	tint       *ebiten.Image    // the water's murk, washed over everything below the surface, top to bottom
 	tintA      float32
+	tintC      color.RGBA   // its color at the surface
+	dry, wet   []color.RGBA // what rises out of the water through the waterline band, as it is and tinted; nil if nothing
 	motes      []mote
 	wakes      []wake
 	smoke      []wake   // puffs rising from a deep-sea vent
@@ -166,9 +168,12 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		f.rays = append(f.rays, ray{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W), r.Float64() * 6, 0.05 + 0.1*r.Float64()})
 	}
 
-	if tc, ta := tint(t.Theme); ta > 0 {
-		f.tint, f.tintA = pixels(1, "h", tc, tc, tc), float32(ta)
-		lo = blend(lo, tc, ta) // the waterline band is the same murky water
+	if top, bottom, ta := tint(t.Theme); ta > 0 {
+		img := image.NewRGBA(image.Rect(0, 0, 1, 2))
+		img.SetRGBA(0, 0, top)
+		img.SetRGBA(0, 1, bottom)
+		f.tint, f.tintA, f.tintC = ebiten.NewImageFromImage(img), float32(ta), top
+		lo = blend(lo, top, ta) // the waterline band is the same murky water
 	}
 	f.hi, f.lo = hi, lo
 	f.surface = ebiten.NewImage(t.W, surfaceRows)
@@ -183,21 +188,32 @@ func sign(r *rand.Rand) int {
 	return 1
 }
 
-// tint is a wash of color over everything below the surface, and how strong:
-// murky and dark water in their own color, so the fish swim in it rather
-// than in front of it, and a pale, icy one under the ice. Clear water has none.
-func tint(theme string) (color.RGBA, float64) {
+// tint is a wash of color over everything below the surface, from the
+// waterline down, and how strong, so the fish swim in the water rather than
+// in front of it. Every tank has some: a soft one in clear water, a little
+// color in the reef, and a heavier one where the water is murky, dark or
+// under the ice.
+func tint(theme string) (top, bottom color.RGBA, strength float64) {
+	water := func(name string, slot uint8) color.RGBA { return palette.Mat(palette.ID(name))[slot] }
 	switch theme {
+	case "fresh":
+		return water("fresh water", palette.Base), water("fresh water", palette.Base), 0.07
+	case "reef": // turquoise near the light, going violet toward the sand
+		return water("reef water", palette.Light), water("violet", palette.Base), 0.08
+	case "kelp":
+		return water("kelp water", palette.Base), water("kelp water", palette.Base), 0.1
+	case "wreck":
+		return water("wreck water", palette.Base), water("wreck water", palette.Base), 0.08
 	case "blackwater":
-		return palette.Mat(palette.ID("blackwater"))[palette.Base], 0.2
+		return water("blackwater", palette.Base), water("blackwater", palette.Base), 0.28
 	case "twilight":
-		return palette.Mat(palette.ID("twilight water"))[palette.Base], 0.12
+		return water("twilight water", palette.Base), water("twilight water", palette.Base), 0.2
 	case "deep":
-		return palette.Mat(palette.ID("abyss water"))[palette.Base], 0.1
+		return water("abyss water", palette.Base), water("abyss water", palette.Base), 0.16
 	case "ice":
-		return palette.Mat(palette.ID("ice"))[palette.Light], 0.14
+		return water("ice", palette.Light), water("ice", palette.Light), 0.22
 	}
-	return color.RGBA{}, 0
+	return color.RGBA{}, color.RGBA{}, 0
 }
 
 // blend moves a toward b by t.
@@ -212,9 +228,10 @@ func (f *fx) drawTint(screen *ebiten.Image) {
 		return
 	}
 	var op ebiten.DrawImageOptions
-	op.GeoM.Scale(float64(f.w), float64(f.h-f.skyH))
+	op.GeoM.Scale(float64(f.w), float64(f.h-f.skyH)/2)
 	op.GeoM.Translate(0, float64(f.skyH))
 	op.ColorScale.ScaleAlpha(f.tintA)
+	op.Filter = ebiten.FilterLinear // shading from its top color to its bottom one
 	screen.DrawImage(f.tint, &op)
 }
 
@@ -434,8 +451,33 @@ func crest(wx, t float64) int {
 	return int(math.Round(v))
 }
 
+// emerge marks where img, drawn at x0, y0, rises out of the water through the
+// waterline band, so the band shows it dry above the crest, the crest running
+// across it, and tinted below like everything else in the water.
+func (f *fx) emerge(img *image.RGBA, x0, y0 int) {
+	if f.skyH == 0 || f.frozen {
+		return
+	}
+	if f.dry == nil {
+		f.dry, f.wet = make([]color.RGBA, f.w*surfaceRows), make([]color.RGBA, f.w*surfaceRows)
+	}
+	top := f.skyH - surfaceRows/2
+	for yy := range surfaceRows {
+		for x := range img.Rect.Dx() {
+			sx, y := x0+x, top+yy-y0
+			if sx < 0 || sx >= f.w || y < 0 || y >= img.Rect.Dy() {
+				continue
+			}
+			if c := img.RGBAAt(x, y); c.A == 255 {
+				f.dry[yy*f.w+sx], f.wet[yy*f.w+sx] = c, blend(c, f.tintC, float64(f.tintA))
+			}
+		}
+	}
+}
+
 // drawSurface redraws the waterline band for time t (already scaled by the
-// Speed setting): sky above the crest, a bright crest, water below.
+// Speed setting): sky above the crest, a bright crest, water below, and
+// anything rising out of the water showing through all but the crest.
 func (f *fx) drawSurface(screen *ebiten.Image, t float64) {
 	if f.skyH == 0 || f.frozen {
 		return // far below the surface, or under the ice
@@ -445,14 +487,19 @@ func (f *fx) drawSurface(screen *ebiten.Image, t float64) {
 		c := f.skyH + crest(float64(f.px+x), t)
 		for yy := range surfaceRows {
 			y := top + yy
-			col := f.lo
+			col, k := f.lo, yy*f.w+x
 			switch {
 			case y < c:
 				col = f.water.RGBAAt(x, min(y, f.skyH-1))
+				if f.dry != nil && f.dry[k].A != 0 {
+					col = f.dry[k]
+				}
 			case y == c:
 				col = f.hi
+			case f.wet != nil && f.wet[k].A != 0:
+				col = f.wet[k]
 			}
-			i := 4 * (yy*f.w + x)
+			i := 4 * k
 			f.surfacePix[i], f.surfacePix[i+1], f.surfacePix[i+2], f.surfacePix[i+3] = col.R, col.G, col.B, 255
 		}
 	}

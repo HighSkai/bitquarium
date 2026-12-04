@@ -14,6 +14,7 @@ import (
 	"slices"
 
 	"github.com/HighSkai/bitquarium/internal/art"
+	"github.com/HighSkai/bitquarium/internal/canvas"
 	"github.com/HighSkai/bitquarium/internal/palette"
 )
 
@@ -173,6 +174,7 @@ type builder struct {
 	murk    float64 // how much even the nearest things fade into the water
 	attach  []anchor
 	sandMat uint8 // what the substrate is made of
+	subH    int   // and how tall its sprite is
 }
 
 // anchor is a ledge on rock or a fork in wood where a plant or coral can grow.
@@ -190,8 +192,100 @@ func (b *builder) plant(kind string, s art.Sprite, x int, z float64) Item {
 	if len(b.Items) > n {
 		b.Items[n].OnSand = true
 		it.OnSand = true
+		b.settle(it, s)
 	}
 	return it
+}
+
+// settle heaps a little sand around the foot of what was just planted, as if
+// it had lain there a while: an uneven drift along each stretch where it
+// meets the bed, taller the wider the stretch, running out a little past
+// either end. The drift is its own item just in front, in the bed's own
+// shades and fog, so it melts into the sand. The chest and the wreck heap
+// their own, and fallen leaves lie on top.
+func (b *builder) settle(it Item, s art.Sprite) {
+	if it.Kind == "chest" || it.Kind == "wreck" || it.Kind == "litter" {
+		return
+	}
+	c := s.C
+	var spans [][2]int // the stretches where it meets the sand, small gaps bridged
+	for x := range c.W {
+		touches := false
+		for y := max(0, s.RootY-2); y < min(c.H, s.RootY+2); y++ {
+			touches = touches || c.Filled(x, y)
+		}
+		switch n := len(spans); {
+		case !touches:
+		case n > 0 && x-spans[n-1][1] <= 4:
+			spans[n-1][1] = x
+		default:
+			spans = append(spans, [2]int{x, x})
+		}
+	}
+	const pad = 8 // as far as a drift runs out past its stretch
+	heights := make([]float64, c.W+2*pad)
+	tallest := 0.0
+	for _, sp := range spans {
+		hm := min(3.5, max(1, 0.08*float64(sp[1]-sp[0]+1)+0.6))
+		run := max(2, hm*2)
+		for x := sp[0] - int(run); x <= sp[1]+int(run); x++ {
+			wx := float64(b.X + it.X + x)
+			v := noise(b.seed^0xD21F7, wx/6+float64(it.RootY)*0.37) + 0.5*noise(b.seed^0xD21F8, wx/2.3) // like the swell on the water
+			taper := max(0, min(1, (float64(x-sp[0])+run)/run, (float64(sp[1]-x)+run)/run))
+			heights[x+pad] = max(heights[x+pad], hm*(1+0.6*v)*taper)
+			tallest = max(tallest, heights[x+pad])
+		}
+	}
+	if tallest < 0.5 {
+		return
+	}
+	d := canvas.New(len(heights), int(tallest)+2)
+	ox, oy := it.X-pad, it.RootY-d.H+1 // its bottom row is the row it's planted on
+	for i, h := range heights {
+		x := ox + i
+		if h < 0.5 || x < 0 || x >= b.W {
+			continue
+		}
+		crest := it.RootY - int(h+0.5)
+		for y := crest; y <= it.RootY; y++ {
+			slot := b.bedSlot(x, y)
+			switch g := hash(b.seed^0x6EA1, int64(x)*7919+int64(y)); {
+			case y == crest && g < 0.4 && slot < palette.Highlight:
+				slot++ // the crest catches the light
+			case g > 0.86 && slot > palette.Deep: // loose grains, like the bed's
+				slot--
+			case g < -0.86 && slot < palette.Light:
+				slot++
+			}
+			d.Set(i, y-oy, b.sandMat, slot, 0)
+		}
+	}
+	d, cx, cy := d.Crop() // just what's on screen
+	if d.W == 0 {
+		return
+	}
+	img := art.Sprite{C: d}.Image(b.fog, b.murk*0.6)
+	b.Items = append(b.Items, Item{Img: img, X: ox + cx, Y: oy + cy, Z: it.Z, Kind: "drift", RootX: it.RootX, RootY: it.RootY})
+}
+
+// bedSlot is the shade the sand bed has at pane pixel x, y, as Substrate
+// draws it but for its loose grains.
+func (b *builder) bedSlot(x, y int) uint8 {
+	t := b.SandTop(x)
+	y0 := b.H - t
+	switch {
+	case y < y0:
+		return palette.Light // heaped up above the bed's back edge
+	case y == y0:
+		return palette.Highlight
+	}
+	stops := [...]uint8{palette.Light, palette.Base, palette.Shade, palette.Deep}
+	pos := float64(y-y0) / float64(max(1, t)) * 3
+	i := min(int(pos), 2)
+	if art.Dither(x, y-(b.H-b.subH), min(1, max(0, (pos-float64(i)-0.3)*1.6))) {
+		return stops[i+1]
+	}
+	return stops[i]
 }
 
 // fogAt is how far something at depth z fades into the water.
@@ -627,6 +721,7 @@ func (b *builder) vents(cx int, scale float64, rubble uint8) {
 func (b *builder) sand(mat uint8, pebbles []uint8) {
 	b.sandMat = mat
 	sub := art.Substrate(b.r, b.W, b.SandTop, mat, pebbles)
+	b.subH = sub.C.H
 	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, b.murk*0.6), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
 }
 
