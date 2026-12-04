@@ -96,7 +96,7 @@ func (b *builder) wreck(density float64) {
 	b.rows([]string{"seafan", "caulerpa"}, []string{"caulerpa", "seafan"}, 34, 0.18, 0.42, density, b.shape())
 	wood := palette.ID("ship wood")
 	n := len(b.attach)
-	b.plant("wreck", art.Wreck(r, h*between(r, 1, 1.3), wood), b.focal, 0.42)
+	b.plant("wreck", art.Wreck(r, h*between(r, 1, 1.3), wood, b.sandMat), b.focal, 0.42)
 	deck := b.attach[n:]
 	r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
 	for _, a := range deck[:min(len(deck), 2+int(2*density))] { // coral taking hold on the deck

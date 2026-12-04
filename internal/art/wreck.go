@@ -15,9 +15,10 @@ import (
 // barnacles. The stern has broken away to jagged plank ends over the dark
 // inside, where the ribs show. On deck: a broken railing, a little deckhouse,
 // the bowsprit, and a snapped mast leaning off it with its yard, shrouds and
-// a torn sail. Points along the deck are attach points, for whatever grows
-// on it.
-func Wreck(r *rand.Rand, w float64, mat uint8) Sprite {
+// a torn sail. Sand has heaped up along its foot in uneven drifts, in sand,
+// the substrate's material. Points along the deck are attach points, for
+// whatever grows on it.
+func Wreck(r *rand.Rand, w float64, mat, sand uint8) Sprite {
 	hullH := w * 0.24
 	c := canvas.New(int(w*1.5)+24, int(hullH*3.2)+16)
 	rx, ry := float64(c.W)/2, float64(c.H)-4
@@ -270,7 +271,36 @@ func Wreck(r *rand.Rand, w float64, mat uint8) Sprite {
 	end := yx + math.Cos(lean)*span*float64(sign(r))
 	canvas.Tube(c, canvas.Spline([]canvas.P{{X: end, Y: yy, R: 0.5}, {X: (end + mx) / 2, Y: (yy+base)/2 + 3, R: 0.5}, {X: mx + float64(bow)*6, Y: base, R: 0.5}}, 1), rope, -2)
 	c.Erase(func(_, y int) bool { return float64(y) > ry })
-	return finish(c, rx, ry, attach, true)
+	canvas.Despeckle(c)
+	canvas.Outline(c)
+
+	// Sand heaped along its foot, rising and falling like the swell on the
+	// water and running out a little past either end, worn down to nothing
+	// here and there. Drawn after the outline, so it melts into the sand bed.
+	var swell [3][2]float64 // each wave's length and phase
+	for i := range swell {
+		swell[i] = [2]float64{between(r, 8, 16) * math.Pow(3, float64(i)), between(r, 0, 2*math.Pi)}
+	}
+	for x := int(x0 - w*0.12); x <= int(x0+w*1.12); x++ {
+		v := 0.0
+		for i, s := range swell {
+			v += math.Sin(float64(x)/s[0]*2*math.Pi+s[1]) * float64(i+1) / 3 // long swells lead, short ripples ride on them
+		}
+		uu := u(float64(x) + 0.5)
+		taper := max(0, min(1, (uu+0.12)/0.12, (1.12-uu)/0.12))
+		h := hullH * (0.06 + 0.035*v) * taper
+		for y := int(ry - h); y <= int(ry) && h > 0.5; y++ {
+			slot := palette.Base // as light as the sand bed is this far back, lit along its top
+			switch k := hashXY(x, y+40); {
+			case float64(y) < ry-h+1.5 && k < 0.6, k < 0.08:
+				slot = palette.Light
+			case k > 0.8:
+				slot = palette.Shade
+			}
+			c.Set(x, y, sand, slot, 5)
+		}
+	}
+	return finish(c, rx, ry, attach, false)
 }
 
 // Barrel is a wooden barrel h tall, standing upright, bound with two hoops.
