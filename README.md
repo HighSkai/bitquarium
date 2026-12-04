@@ -7,12 +7,10 @@ or corals, bubbles, and fish that swim from one screen to the next. Press `Esc` 
 In the tray it uses no CPU and no GPU.
 
 Everything is generated from a seed in the same style as [bitsai](https://github.com/HighSkai/bitsai). There are no image files.
+Each tank's water has its own faint color, heavier where it's murky, dark or under ice, and everything on the bottom sits
+settled into the sand, as if it had been there a while.
 
-<img src="docs/freshwater.png" alt="A freshwater iwagumi tank under a sky with clouds: a rare discus, a betta, platies and tetras over seiryu stones, crypts, red-topped rotala, vallisneria and a hairgrass carpet with a sand path" width="100%">
-
-<img src="docs/reef.png" alt="A reef tank under a sky with clouds: a powder blue tang, a yellow tang and a clownfish pair at their anemone over low live-rock islands with staghorn, sea fans and zoanthids" width="100%">
-
-<img src="docs/deep.png" alt="A deep-sea tank in near darkness: a hydrothermal vent puffing smoke with red-tipped tube worms at its foot, glowing jellyfish and sea pens, viperfish and rattails" width="100%">
+<img src="docs/freshwater.png" alt="A planted freshwater tank under a sky with clouds: an angelfish, gouramis and red tetras over sword plants, vallisneria and stem plants, a branch of driftwood, a hairgrass carpet, and a mossy treasure chest half sunk in the soil with a little crab beside it" width="100%">
 
 ## Install
 
@@ -32,11 +30,30 @@ choose **More info → Run anyway**.
 
 ## Tank types
 
+<table>
+<tr>
+<td width="50%"><img src="docs/freshwater.png" alt="Freshwater: sword plants, stem plants, driftwood and a hairgrass carpet, with an angelfish, gouramis and tetras"><br><b>Freshwater</b></td>
+<td width="50%"><img src="docs/blackwater.png" alt="Amazon blackwater: two drowned trunks rising through the waterline into the air, sword plants and sunken branches in tea-brown water, with discus, an angelfish and pencilfish"><br><b>Amazon blackwater</b></td>
+</tr>
+<tr>
+<td><img src="docs/reef.png" alt="Reef: corals, sea fans, toadstool leathers and live rock on white sand, with tangs, chromis, clownfish and a treasure chest"><br><b>Reef</b></td>
+<td><img src="docs/kelp.png" alt="Kelp forest: giant kelp from the sand to the surface over boulders, with garibaldi, señoritas, a giant sea bass and a treasure chest"><br><b>Kelp forest</b></td>
+</tr>
+<tr>
+<td><img src="docs/wreck.png" alt="Shipwreck: a broken-backed hull with a torn sail and coral on its deck, an anchor and barrels, sweepers and a big grouper, and a treasure chest with its lid open in a gush of bubbles"><br><b>Shipwreck</b></td>
+<td><img src="docs/ice.png" alt="Under the ice: pale light through a roof of ice hung with icicles, grey silt, sponges, white anemones and short kelp, with icefish and a treasure chest"><br><b>Under the ice</b></td>
+</tr>
+<tr>
+<td><img src="docs/twilight.png" alt="Twilight zone: dim blue water over basalt, black coral, sea pens and glass sponges, with lanternfish and jellyfish"><br><b>Twilight zone</b></td>
+<td><img src="docs/deep.png" alt="Deep sea: near-black water, hydrothermal vents with tube worms at their feet, glowing sea pens and jellyfish"><br><b>Deep sea</b></td>
+</tr>
+</table>
+
 - **Freshwater:** a planted aquascape under the sky: stones or driftwood, a back of grasses and stem plants, a hairgrass carpet.
-- **Amazon blackwater:** a flooded forest in murky tea-brown water. Trunks of the drowned forest standing up out of the
-  water with roots trailing from their branches, sunken branches, drifts of fallen leaves, a few swords, and tetras,
-  pencilfish, apistos and wild discus.
-- **Reef:** live-rock islands, corals and sea fans on white sand, clownfish at their anemone.
+- **Amazon blackwater:** a flooded forest in murky tea-brown water. Trunks of the drowned forest rise up through the
+  waterline into the air, roots trailing from their branches, with sunken branches, drifts of fallen leaves, a few swords,
+  and tetras, pencilfish, apistos and wild discus.
+- **Reef:** live-rock islands, corals and sea fans on white sand in water with a faint turquoise-to-violet glow, clownfish at their anemone.
 - **Kelp forest:** cold green water and giant kelp swaying from the sand right up to the surface, boulders, sea stars,
   purple urchins and red algae, with garibaldi, señoritas, sheephead and now and then a giant sea bass.
 - **Shipwreck:** a planked, copper-bottomed hull across the middle of the tank, holed and barnacled, its stern broken open to
@@ -51,15 +68,22 @@ choose **More info → Run anyway**.
 
 ## The cast
 
-Nineteen freshwater and thirteen reef species, each with its own body shape, fins, pattern and behavior. Most fish keep
+Seventy-nine species across the eight tanks, each with its own body shape, fins, pattern and behavior. Most fish keep
 to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
 air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
-oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer. And
-about one in four has a little orange crab scuttling along the sand. Rarer still, a mossy old treasure chest lies sunk
-crooked in the sand somewhere: about one tank in five (one wreck in two), never in the dark. Every so often its lid lifts in a gush of bubbles
-and tosses a few coins onto the sand.
+oscar, clown loach, silver arowana or pleco; a black ghost knifefish in blackwater; an emperor angelfish, Moorish idol,
+lionfish or porcupine puffer on a reef; a giant sea bass in the kelp, a goliath grouper at the wreck, a Greenland shark or
+wolffish under the ice, an oarfish in the twilight zone or a gulper eel in the deep. And about one in four has a little
+orange crab scuttling along the sand. Rarer still, a mossy old treasure chest lies tipped and half sunk in the sand
+somewhere, sand drifted up around it: about one tank in five (one wreck in two), never in the dark. Every so often its lid
+lifts in a gush of bubbles and tosses a few coins onto the sand.
+
+<details>
+<summary>Every species, in three looks, facing both ways and turning</summary>
 
 <img src="docs/fish.png" alt="Every species in three looks, facing both ways and turning" width="60%">
+
+</details>
 
 ## Build
 
