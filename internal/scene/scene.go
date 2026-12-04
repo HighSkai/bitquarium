@@ -62,6 +62,7 @@ type game struct {
 	fx       *fx
 	jellies  []*jelly
 	crab     *crab // the rare crab, if it lives on this screen
+	lidUp    bool  // the treasure chest's lid was up last update
 }
 
 type sprite struct {
@@ -73,6 +74,7 @@ type sprite struct {
 type scenery struct {
 	still     *ebiten.Image
 	poses     []*ebiten.Image // leaning left to right, for plants that sway
+	open      *ebiten.Image   // the treasure chest with its lid up
 	x, y      float64
 	poseX     float64 // poses are this much wider on each side
 	z         float64
@@ -81,6 +83,9 @@ type scenery struct {
 
 func (s scenery) draw(screen *ebiten.Image, t float64) {
 	img, x := s.still, s.x
+	if s.open != nil && lidOpen(t) {
+		img = s.open
+	}
 	if s.poses != nil {
 		c := current(t, s.wx, s.phase)
 		img = s.poses[int(math.Round((c+1)/2*float64(len(s.poses)-1)))]
@@ -90,6 +95,10 @@ func (s scenery) draw(screen *ebiten.Image, t float64) {
 	op.GeoM.Translate(x, s.y)
 	screen.DrawImage(img, &op)
 }
+
+// lidOpen reports whether the treasure chest's lid is up at time t: for four
+// seconds in every twenty.
+func lidOpen(t float64) bool { return math.Mod(t, 20) > 16 }
 
 // current is the water's sideways push at world x and time t, in [-1, 1]:
 // two slow waves rolling across the tank and a gust that comes and goes, so
@@ -165,6 +174,13 @@ func (g *game) Update() error {
 	}
 	g.caughtUp = g.caughtUp || g.world.Tick >= target
 	g.fx.update()
+	if c := g.tank.Chest; c != nil {
+		up := lidOpen(float64(g.world.Tick) / sim.TPS * g.s.SpeedFactor())
+		if up && !g.lidUp {
+			g.fx.spill(c, g.bubbles())
+		}
+		g.lidUp = up
+	}
 	if g.crab != nil {
 		g.crab.update(g.s.SpeedFactor() / sim.TPS)
 	}
@@ -264,6 +280,9 @@ func (g *game) place() {
 		if it.Poses == nil {
 			s.still = ebiten.NewImageFromImage(it.Img)
 		}
+		if it.Open != nil {
+			s.open = ebiten.NewImageFromImage(it.Open)
+		}
 		for _, p := range it.Poses {
 			s.poses = append(s.poses, ebiten.NewImageFromImage(p))
 		}
@@ -326,6 +345,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 		j.draw(screen)
 	}
 	g.fx.drawWater(screen)
+	if c := g.tank.Chest; c != nil {
+		upTo(c.Z + 1e-9) // the chest, then what spills out of it in front
+		g.fx.drawChest(screen)
+	}
 	upTo(math.Inf(1))
 	g.drawFish(screen, 2)
 	if g.crab != nil {

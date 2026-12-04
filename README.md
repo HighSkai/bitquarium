@@ -25,7 +25,7 @@ choose **More info → Run anyway**.
 - Bitquarium sits in the tray, under the `^` by the clock. **Left-click** the clownfish to open the aquarium, and press `Esc` to close it.
 - It also opens by itself when the PC has been idle for 5 minutes, but not while you're gaming, watching fullscreen video,
   presenting, or locked. Your monitors still turn off on their normal power-plan timer.
-- **Right-click** for everything else: tank type (random, freshwater, reef, twilight zone, deep sea), how many fish, how dense the plants and corals are,
+- **Right-click** for everything else: tank type (random or any of the eight below), how many fish, how dense the plants and corals are,
   bubbles, speed, the idle time, which screens, keeping the same tank, starting with Windows, and checking for updates.
 - With more than one monitor the tank spans all of them, and fish swim from screen to screen.
 - Settings and a log are kept in `%APPDATA%\Bitquarium`.
@@ -33,7 +33,15 @@ choose **More info → Run anyway**.
 ## Tank types
 
 - **Freshwater:** a planted aquascape under the sky: stones or driftwood, a back of grasses and stem plants, a hairgrass carpet.
+- **Amazon blackwater:** a flooded forest in tea-brown water. Sunken branches, drifts of fallen leaves, the drowned trees'
+  roots hanging from the surface, a few swords, and tetras, pencilfish, apistos and wild discus.
 - **Reef:** live-rock islands, corals and sea fans on white sand, clownfish at their anemone.
+- **Kelp forest:** cold green water and giant kelp swaying from the sand right up to the surface, boulders, sea stars,
+  purple urchins and red algae, with garibaldi, señoritas, sheephead and now and then a giant sea bass.
+- **Shipwreck:** a broken hull across the middle of the tank, coral taking hold on its deck, barrels and an anchor in the
+  sand, with sweepers and sergeant majors schooling round it, a moray in the rubble and maybe a goliath grouper.
+- **Under the ice:** pale light through a roof of sea ice hung with icicles, grey silt, sponges, white anemones and short
+  kelp, with icefish, arctic char, polar cod and the odd Greenland shark.
 - **Twilight zone:** a few hundred meters down. No sky, dim blue water, basalt and grey silt, black coral, sea pens and glass
   sponges, lanternfish and hatchetfish dotted with glowing photophores, jellyfish drifting by.
 - **Deep sea:** where no sunlight reaches. Near-black water you can't see far through, a range of hydrothermal vents puffing smoke
@@ -46,7 +54,9 @@ Nineteen freshwater and thirteen reef species, each with its own body shape, fin
 to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
 air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
 oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer. And
-about one in four has a little orange crab scuttling along the sand.
+about one in four has a little orange crab scuttling along the sand. Rarer still, a treasure chest lies half-buried
+somewhere: about one tank in five (one wreck in two), never in the dark. Every so often its lid lifts in a gush of bubbles
+and tosses a few coins onto the sand.
 
 <img src="docs/fish.png" alt="Every species in three looks, facing both ways and turning" width="60%">
 

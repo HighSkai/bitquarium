@@ -285,17 +285,157 @@ var Deep = []*Species{
 		Zone: [2]float64{0.2, 0.8}, Speed: 4, Group: [2]int{1, 1}, Rare: true},
 }
 
+// KelpForest is the cast of a California kelp forest.
+var KelpForest = []*Species{
+	{Name: "garibaldi", Len: [2]float64{16, 20}, Height: 0.6, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"orange", "persimmon"}, Pattern: "",
+		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.4, 0.9}, Speed: 8, Group: [2]int{1, 1}, Home: 50, Star: true},
+	{Name: "señorita", Len: [2]float64{12, 15}, Height: 0.3, Top: 0.5, Peak: 0.35, Ped: 0.35,
+		Body: []string{"yellow", "gold"}, Accent: []string{"matte black"}, Pattern: "",
+		Tail: "fan", TailLen: 0.3, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.2, 0.7}, Speed: 13, Group: [2]int{4, 7}, School: true},
+	{Name: "blacksmith", Len: [2]float64{11, 13}, Height: 0.45, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"namako", "slate"}, Accent: []string{"matte black"}, Pattern: "spots",
+		Tail: "fork", TailLen: 0.4, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.15, 0.6}, Speed: 12, Group: [2]int{4, 8}, School: true},
+	{Name: "kelp bass", Len: [2]float64{16, 20}, Height: 0.35, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"olive green"}, Accent: []string{"pumice"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.3, 0.85}, Speed: 10, Group: [2]int{1, 2}},
+	{Name: "california sheephead", Len: [2]float64{20, 24}, Height: 0.4, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"crimson", "coral"}, Accent: []string{"matte black"}, Pattern: "head",
+		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.5, 0.95}, Speed: 7, Group: [2]int{1, 1}, Star: true},
+	{Name: "kelp rockfish", Len: [2]float64{14, 17}, Height: 0.4, Top: 0.5, Peak: 0.35, Ped: 0.3,
+		Body: []string{"elm bark", "ochre"}, Accent: []string{"dark leaf"}, Pattern: "blotch",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.6, 0.95}, Speed: 4, Group: [2]int{1, 2}, Home: 30},
+
+	// rare and big
+	{Name: "giant sea bass", Len: [2]float64{44, 52}, Height: 0.38, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"slate", "basalt"}, Accent: []string{"matte black"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.25, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.4, 0.85}, Speed: 5, Group: [2]int{1, 1}, Rare: true},
+}
+
+// Blackwater is the cast of an Amazon blackwater stream, tea-dark with
+// tannins from the flooded forest: tetras and cichlids, and the old
+// favorites of fish keepers that come from here.
+var Blackwater = []*Species{
+	find(Freshwater, "cardinal tetra"), find(Freshwater, "rummy-nose tetra"), find(Freshwater, "hatchetfish"),
+	find(Freshwater, "corydoras"), find(Freshwater, "angelfish"),
+	{Name: "pencilfish", Len: [2]float64{10, 12}, Height: 0.27, Top: 0.5, Peak: 0.35, Ped: 0.35,
+		Body: []string{"ochre", "cream leaf"}, Accent: []string{"matte black"}, Pattern: "stripe",
+		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.1, 0.5}, Speed: 9, Group: [2]int{3, 6}, School: true},
+	{Name: "apistogramma", Len: [2]float64{10, 12}, Height: 0.4, Top: 0.5, Peak: 0.38, Ped: 0.3,
+		Body: []string{"yellow", "ochre"}, Accent: []string{"cobalt", "red"}, Pattern: "diagonal",
+		Tail: "fan", TailLen: 0.35, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.8, 0.98}, Speed: 5, Group: [2]int{1, 2}, Home: 30, Star: true},
+	{Name: "wild discus", Len: [2]float64{20, 26}, Height: 0.95, Top: 0.5, Peak: 0.45, Ped: 0.12,
+		Body: []string{"ochre", "coral", "copper"}, Accent: []string{"neon blue"}, Pattern: "wavy",
+		Tail: "fan", TailLen: 0.22, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.3, 0.7}, Speed: 6, Group: [2]int{1, 2}, Star: true},
+
+	// rare and big
+	find(Freshwater, "silver arowana"),
+	{Name: "black ghost knifefish", Len: [2]float64{30, 36}, Height: 0.18, Top: 0.5, Peak: 0.3, Ped: 0.5,
+		Body: []string{"matte black"}, Pattern: "",
+		Tail: "fan", TailLen: 0.1, Dorsal: "", Anal: "long",
+		Zone: [2]float64{0.7, 0.95}, Speed: 4, Group: [2]int{1, 1}, Rare: true},
+}
+
+// UnderIce is the cast under polar sea ice: pale, slow, cold-water fish.
+var UnderIce = []*Species{
+	{Name: "icefish", Len: [2]float64{18, 22}, Height: 0.2, Top: 0.5, Peak: 0.3, Ped: 0.3,
+		Body: []string{"porcelain", "pumice"}, Pattern: "",
+		Tail: "fan", TailLen: 0.25, Dorsal: "tall", Anal: "long",
+		Zone: [2]float64{0.4, 0.9}, Speed: 5, Group: [2]int{1, 2}, Star: true},
+	{Name: "arctic char", Len: [2]float64{18, 22}, Height: 0.3, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"namako", "slate"}, Accent: []string{"coral", "persimmon"}, Pattern: "spots",
+		Tail: "fork", TailLen: 0.3, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.2, 0.7}, Speed: 11, Group: [2]int{1, 2}, Star: true},
+	{Name: "polar cod", Len: [2]float64{10, 12}, Height: 0.32, Top: 0.5, Peak: 0.35, Ped: 0.3,
+		Body: []string{"silver"}, Pattern: "",
+		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.1, 0.5}, Speed: 13, Group: [2]int{5, 8}, School: true},
+	{Name: "sculpin", Len: [2]float64{11, 14}, Height: 0.35, Top: 0.6, Peak: 0.25, Ped: 0.35,
+		Body: []string{"stone", "ochre"}, Accent: []string{"matte black"}, Pattern: "blotch",
+		Tail: "fan", TailLen: 0.3, Dorsal: "tall", Anal: "small",
+		Zone: [2]float64{0.95, 1}, Speed: 3, Group: [2]int{1, 2}, Bottom: true, Home: 25},
+	{Name: "lumpsucker", Len: [2]float64{8, 10}, Height: 0.75, Top: 0.5, Peak: 0.45, Ped: 0.3,
+		Body: []string{"spring green", "ochre", "coral"}, Pattern: "",
+		Tail: "fan", TailLen: 0.2, Dorsal: "low", Anal: "small",
+		Zone: [2]float64{0.7, 0.95}, Speed: 3, Group: [2]int{1, 1}, Home: 20},
+
+	// rare and big
+	{Name: "greenland shark", Len: [2]float64{48, 56}, Height: 0.2, Top: 0.5, Peak: 0.35, Ped: 0.25,
+		Body: []string{"slate", "stone"}, Pattern: "",
+		Tail: "fork", TailLen: 0.3, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.5, 0.9}, Speed: 3, Group: [2]int{1, 1}, Rare: true},
+	{Name: "wolffish", Len: [2]float64{30, 36}, Height: 0.24, Top: 0.5, Peak: 0.3, Ped: 0.4,
+		Body: []string{"stone", "slate"}, Accent: []string{"namako"}, Pattern: "bands",
+		Tail: "fan", TailLen: 0.15, Dorsal: "crest", Anal: "long",
+		Zone: [2]float64{0.85, 1}, Speed: 3, Group: [2]int{1, 1}, Bottom: true, Rare: true, Teeth: true},
+}
+
+// Shipwreck is the cast that moves into a sunken ship.
+var Shipwreck = []*Species{
+	{Name: "glassy sweeper", Len: [2]float64{10, 12}, Height: 0.4, Top: 0.5, Peak: 0.35, Ped: 0.3,
+		Body: []string{"copper", "silver"}, Pattern: "",
+		Tail: "fork", TailLen: 0.38, Dorsal: "small", Anal: "long",
+		Zone: [2]float64{0.4, 0.8}, Speed: 10, Group: [2]int{5, 8}, School: true},
+	{Name: "sergeant major", Len: [2]float64{11, 13}, Height: 0.5, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"yellow", "pumice"}, Accent: []string{"matte black"}, Pattern: "bars",
+		Tail: "fork", TailLen: 0.4, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.2, 0.6}, Speed: 12, Group: [2]int{3, 6}, School: true},
+	{Name: "red snapper", Len: [2]float64{18, 22}, Height: 0.4, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"red", "coral"}, Pattern: "",
+		Tail: "fork", TailLen: 0.35, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.3, 0.8}, Speed: 11, Group: [2]int{1, 3}, Star: true},
+	{Name: "barracuda", Len: [2]float64{30, 36}, Height: 0.14, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"silver"}, Accent: []string{"slate"}, Pattern: "bars",
+		Tail: "fork", TailLen: 0.3, Dorsal: "small", Anal: "small",
+		Zone: [2]float64{0.1, 0.5}, Speed: 9, Group: [2]int{1, 1}, Star: true, Teeth: true},
+	{Name: "french angelfish", Len: [2]float64{16, 20}, Height: 0.85, Top: 0.5, Peak: 0.4, Ped: 0.2,
+		Body: []string{"matte black"}, Accent: []string{"yellow"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.3, Dorsal: "long", Anal: "long",
+		Zone: [2]float64{0.3, 0.8}, Speed: 8, Group: [2]int{1, 2}, Star: true},
+	{Name: "moray", Len: [2]float64{28, 34}, Height: 0.12, Top: 0.5, Peak: 0.3, Ped: 0.6,
+		Body: []string{"olive green", "ochre"}, Accent: []string{"matte black"}, Pattern: "spots",
+		Tail: "fan", TailLen: 0.08, Dorsal: "crest", Anal: "long",
+		Zone: [2]float64{0.92, 1}, Speed: 3, Group: [2]int{1, 1}, Bottom: true, Home: 20, Teeth: true},
+
+	// rare and big
+	{Name: "goliath grouper", Len: [2]float64{44, 52}, Height: 0.42, Top: 0.5, Peak: 0.4, Ped: 0.3,
+		Body: []string{"olive green", "elm bark"}, Accent: []string{"matte black"}, Pattern: "blotch",
+		Tail: "fan", TailLen: 0.25, Dorsal: "long", Anal: "small",
+		Zone: [2]float64{0.5, 0.9}, Speed: 4, Group: [2]int{1, 1}, Rare: true},
+}
+
+// Casts is every theme's cast.
+var Casts = map[string][]*Species{
+	"fresh": Freshwater, "blackwater": Blackwater, "reef": Reef, "kelp": KelpForest,
+	"wreck": Shipwreck, "ice": UnderIce, "twilight": Twilight, "deep": Deep,
+}
+
 // Cast is the species list for a theme.
 func Cast(theme string) []*Species {
-	switch theme {
-	case "reef":
-		return Reef
-	case "twilight":
-		return Twilight
-	case "deep":
-		return Deep
+	if c, ok := Casts[theme]; ok {
+		return c
 	}
 	return Freshwater
+}
+
+// find is the species called name in cast, for casts that share fish.
+func find(cast []*Species, name string) *Species {
+	for _, s := range cast {
+		if s.Name == name {
+			return s
+		}
+	}
+	panic("art: no fish called " + name)
 }
 
 // Genome is one look within a species: a size and a set of colors.

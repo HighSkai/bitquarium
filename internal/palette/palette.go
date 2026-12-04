@@ -138,8 +138,19 @@ var mats = []Material{
 	{"glow cyan", R("#FFFFFF", "#C8FFFF", "#7AF2FF", "#36CDE6", "#1A8FB0", "#0E5070")},
 	{"glow green", R("#FFFFFF", "#D8FFC8", "#9CF27A", "#5ED03A", "#2E9A1E", "#175A10")},
 
+	// kelp forests, flooded forests, wrecks and the ice
+	{"kelp", Shifted("#8C7A2C")},
+	{"dark kelp", Shifted("#5E5A24")},
+	{"dead leaf", Shifted("#8A5A2E")},
+	{"ship wood", Shifted("#6B4A32")},
+	{"ice", R("#FFFFFF", "#EAF7FC", "#CBE9F4", "#9DCFE4", "#6FAAC8", "#3F7A9C")},
+
 	// water, lightest slot at the surface
 	{"fresh water", Shifted("#2F7F7A")},
+	{"kelp water", Shifted("#3E8A66")},
+	{"blackwater", R("#C9964F", "#A57638", "#80572A", "#5E3E20", "#402A17", "#24170D")},
+	{"ice water", R("#E6F6FB", "#A8D8EA", "#78B9D6", "#4F94BA", "#336F97", "#1E4A6C")},
+	{"wreck water", Shifted("#2A6A86")},
 	{"reef water", Shifted("#1E64B4")},
 	{"twilight water", R("#4A78B4", "#3A64A0", "#2D518A", "#223F72", "#192F5A", "#0F1E3E")},
 	{"abyss water", R("#1F3458", "#172846", "#111E37", "#0C162A", "#08101F", "#040810")},

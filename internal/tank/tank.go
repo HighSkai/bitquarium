@@ -27,24 +27,33 @@ type Item struct {
 	X, Y         int           // Img's top-left, in pane pixels
 	Z            float64       // 0 at the back glass, 1 at the front: the draw order
 	Kind         string
-	RootX, RootY int  // where it is planted, in pane pixels
-	OnSand       bool // planted in the sand rather than on rock
-	Clipped      bool // its generator drew past its canvas (an art bug)
+	RootX, RootY int         // where it is planted, in pane pixels
+	OnSand       bool        // planted in the sand rather than on rock
+	Clipped      bool        // its generator drew past its canvas (an art bug)
+	Open         *image.RGBA // the treasure chest with its lid up; nil for everything else
 }
 
 type Tank struct {
 	Pane
-	Theme string      // fresh, reef, twilight or deep
-	SkyH  int         // rows of sky above the waterline
+	Theme string      // one of Themes
+	SkyH  int         // rows of sky (or ice) above the waterline
 	Water *image.RGBA // sky and water
 	Items []Item      // back to front; the first is the sand
 	Stone *[2]int     // where an air stone bubbles from, if there is one
 	Vents [][2]int    // where deep-sea vents smoke from
+	Chest *Chest      // the treasure chest, if it's on this screen
 	seed  uint64
 }
 
+// Chest is where the treasure chest's mouth is, the sand row it stands on,
+// and its depth, for the bubbles and coins it lets out when its lid lifts.
+type Chest struct {
+	X, Y, Floor int
+	Z           float64
+}
+
 // Themes are the kinds of tank, from the surface down.
-var Themes = []string{"fresh", "reef", "twilight", "deep"}
+var Themes = []string{"fresh", "blackwater", "reef", "kelp", "wreck", "ice", "twilight", "deep"}
 
 // Theme picks the theme from the Tank setting; "random" lets the seed decide.
 func Theme(setting string, seed uint64) string {
@@ -60,7 +69,8 @@ func Deep(theme string) bool { return theme == "twilight" || theme == "deep" }
 
 // WaterMat is the water's material for a theme.
 func WaterMat(theme string) uint8 {
-	return palette.ID(map[string]string{"fresh": "fresh water", "reef": "reef water", "twilight": "twilight water", "deep": "abyss water"}[theme])
+	return palette.ID(map[string]string{"fresh": "fresh water", "blackwater": "blackwater", "reef": "reef water", "kelp": "kelp water",
+		"wreck": "wreck water", "ice": "ice water", "twilight": "twilight water", "deep": "abyss water"}[theme])
 }
 
 // SandTop is how far the sand reaches above the bottom edge in column x. It is
@@ -92,14 +102,34 @@ func AnemoneX(seed uint64, worldW int) int {
 	return int(float64(worldW) * (0.2 + 0.3*(hash(seed, 77)+1)))
 }
 
+// ChestX is where the rare treasure chest lies in a world worldW pixels wide,
+// if this tank has one: about one shallow tank in five and one wreck in two,
+// and never down in the dark.
+func ChestX(seed uint64, worldW int, theme string) (int, bool) {
+	odds := 0.2
+	if theme == "wreck" {
+		odds = 0.5
+	}
+	if Deep(theme) || (hash(seed, 55)+1)/2 > odds {
+		return 0, false
+	}
+	return int(float64(worldW) * (0.12 + 0.38*(hash(seed, 56)+1))), true
+}
+
 func Build(seed uint64, theme string, p Pane, density float64) *Tank {
 	r := rand.New(rand.NewPCG(seed, uint64(int64(p.X))))
 	wr := palette.Mat(WaterMat(theme))
 	skyH := max(8, int(float64(p.H)*0.075))
-	if Deep(theme) {
+	switch {
+	case Deep(theme):
 		skyH = 0 // far below the surface
+	case theme == "ice":
+		skyH = max(10, int(float64(p.H)*0.09)) // the ice is thicker than the sky band
 	}
 	t := &Tank{Pane: p, Theme: theme, SkyH: skyH, Water: water(p.W, p.H, skyH, wr), seed: seed}
+	if theme == "ice" {
+		freeze(t.Water, skyH, seed, p.X, wr)
+	}
 	b := builder{Tank: t, r: r, fog: wr[palette.Base], waterH: float64(p.H-skyH) * 0.85, murk: Murk(theme)}
 	b.focal = p.W / 3
 	if r.IntN(2) == 0 {
@@ -110,12 +140,23 @@ func Build(seed uint64, theme string, p Pane, density float64) *Tank {
 	switch theme {
 	case "reef":
 		b.reef(density)
+	case "blackwater":
+		b.blackwater(density)
+	case "kelp":
+		b.kelp(density)
+	case "wreck":
+		b.wreck(density)
+	case "ice":
+		b.ice(density)
 	case "twilight":
 		b.twilight(density)
 	case "deep":
 		b.deep(density)
 	default:
 		b.freshwater(density)
+	}
+	if cx, ok := ChestX(seed, p.World, theme); ok && cx >= p.X && cx < p.X+p.W {
+		b.chest(cx - p.X)
 	}
 	slices.SortStableFunc(t.Items, func(a, b Item) int { return cmpF(a.Z, b.Z) })
 	return t
@@ -151,13 +192,17 @@ func (b *builder) plant(kind string, s art.Sprite, x int, z float64) Item {
 	return it
 }
 
-func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
+// fogAt is how far something at depth z fades into the water.
+func (b *builder) fogAt(z float64) float64 {
 	fog := b.murk * (1 - 0.5*z)
 	if z < 0.3 { // further back fades more toward the water; a little jitter keeps neighbors apart
 		fog += max(0, (0.3-z)/0.3*0.5+between(b.r, -0.05, 0.05))
 	}
-	fog = min(fog, 0.9)
-	it := Item{Img: s.Image(b.fog, fog), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y, Clipped: s.C.Clipped}
+	return min(fog, 0.9)
+}
+
+func (b *builder) place(kind string, s art.Sprite, x, y int, z float64) Item {
+	it := Item{Img: s.Image(b.fog, b.fogAt(z)), X: x - s.RootX, Y: y - s.RootY, Z: z, Kind: kind, RootX: x, RootY: y, Clipped: s.C.Clipped}
 	if it.X < 0 || it.X+s.C.W > b.W {
 		return it // wider than the screen: leave it out
 	}
@@ -216,8 +261,10 @@ func (b *builder) grow(kind string, h float64, mat, mat2 uint8) art.Sprite {
 		return art.Toadstool(r, h, mat)
 	case "seafan":
 		return art.SeaFan(r, h, mat)
-	case "caulerpa":
+	case "caulerpa", "red algae":
 		return art.Caulerpa(r, h, mat)
+	case "kelp":
+		return art.Kelp(r, h, mat)
 	}
 	panic("tank: no plant called " + kind)
 }

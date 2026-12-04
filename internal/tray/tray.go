@@ -100,7 +100,8 @@ func (a *app) ready() {
 	onClick(systray.AddMenuItem("Open aquarium", ""), a.open)
 	onClick(systray.AddMenuItem("New tank", "Make a new tank"), a.newTank)
 	systray.AddSeparator()
-	radio(a, "Tank", []opt[string]{{"Random", "random"}, {"Freshwater", "fresh"}, {"Reef", "reef"}, {"Twilight zone", "twilight"}, {"Deep sea", "deep"}}, &a.s.Tank)
+	radio(a, "Tank", []opt[string]{{"Random", "random"}, {"Freshwater", "fresh"}, {"Amazon blackwater", "blackwater"}, {"Reef", "reef"},
+		{"Kelp forest", "kelp"}, {"Shipwreck", "wreck"}, {"Under the ice", "ice"}, {"Twilight zone", "twilight"}, {"Deep sea", "deep"}}, &a.s.Tank)
 	radio(a, "Fish", []opt[string]{{"Few", "few"}, {"Some", "some"}, {"Lots", "lots"}}, &a.s.Fish)
 	radio(a, "Plants & coral", []opt[string]{{"Sparse", "sparse"}, {"Normal", "normal"}, {"Dense", "dense"}}, &a.s.Plants)
 	radio(a, "Bubbles", []opt[string]{{"Off", "off"}, {"Some", "some"}, {"Lots", "lots"}}, &a.s.Bubbles)

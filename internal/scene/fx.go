@@ -30,6 +30,12 @@ type fx struct {
 	carry      float64 // fractional bubbles owed by the air stone
 
 	bubbles    []bubble
+	gushes     []bubble    // from the treasure chest, drawn just in front of it
+	gush       float64     // seconds left of the chest's gush
+	chest      *tank.Chest // where it gushes from
+	coins      []coin
+	coin       [2]*ebiten.Image // face on and edge on, flickering as it tumbles
+	frozen     bool             // under the ice: no sky, no waterline
 	motes      []mote
 	wakes      []wake
 	smoke      []wake   // puffs rising from a deep-sea vent
@@ -59,6 +65,10 @@ type mote struct {
 	phase        float64
 }
 
+// coin is one tossed out of the treasure chest: it tumbles through the water
+// to floor, lies there a while, and fades; life runs from 1 down to 0.
+type coin struct{ x, y, vx, vy, floor, spin, life float64 }
+
 // wake is a fleck of stirred water left behind a swimming fish; life runs from 1 down to 0.
 type wake struct{ x, y, vx, life float64 }
 
@@ -79,7 +89,7 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	if deep {
 		bubbles = "off" // no air down here
 	}
-	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, px: t.X, water: t.Water, speed: speed, stone: t.Stone, speck: water[palette.Highlight]}
+	f := &fx{r: r, w: t.W, h: t.H, skyH: t.SkyH, px: t.X, water: t.Water, speed: speed, stone: t.Stone, speck: water[palette.Highlight], frozen: t.Theme == "ice"}
 	switch bubbles {
 	case "some":
 		f.stoneRate, f.pearls, f.pearlEvery = 3, t.Pearls(r, 6), 5
@@ -95,6 +105,8 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		pixels(3, "h.h"+"..."+"h.h", hi, glint, lo),
 	}
 	f.dot = pixels(1, "h", f.speck, glint, lo)
+	gold := palette.Mat(palette.ID("gold"))
+	f.coin = [2]*ebiten.Image{pixels(2, "hl..", gold[palette.Highlight], glint, gold[palette.Shade]), pixels(2, "g...", gold[palette.Highlight], glint, gold[palette.Shade])}
 
 	// drifting specks, about one per 3,000 pixels of water; in the deep, more,
 	// sinking as marine snow, and some of them glowing
@@ -113,7 +125,11 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 	f.puff = pixels(3, ".l."+"lhl"+".l.", smoke[palette.Base], glint, smoke[palette.Shade])
 
 	// a few small clouds drifting across the sky, if there is any sky
-	for range (2 + r.IntN(3)) * min(t.SkyH, 1) {
+	clouds := (2 + r.IntN(3)) * min(t.SkyH, 1)
+	if f.frozen {
+		clouds = 0
+	}
+	for range clouds {
 		s := art.Cloud(r, 12+r.Float64()*18, t.SkyH-3)
 		img := s.Image(color.RGBA{}, 0)
 		f.clouds = append(f.clouds, cloud{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W),
@@ -128,6 +144,8 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		rays, f.rayDim = 2, 0.4
 	case "deep":
 		rays = 0
+	case "ice":
+		f.rayDim = 0.3 // through the ice
 	}
 	for range rays {
 		bw := 5 + r.IntN(12)
@@ -170,8 +188,23 @@ func pixels(n int, pattern string, h, g, l color.RGBA) *ebiten.Image {
 }
 
 // emit releases one bubble of the given size at (x, y).
-func (f *fx) emit(x, y float64, size int) {
-	f.bubbles = append(f.bubbles, bubble{x: x, y: y, vy: -4 - f.r.Float64()*4, phase: f.r.Float64() * 6, amp: 0.4 + f.r.Float64()*0.8, size: size})
+func (f *fx) emit(x, y float64, size int) { f.bubbles = append(f.bubbles, f.bubbleAt(x, y, size)) }
+
+func (f *fx) bubbleAt(x, y float64, size int) bubble {
+	return bubble{x: x, y: y, vy: -4 - f.r.Float64()*4, phase: f.r.Float64() * 6, amp: 0.4 + f.r.Float64()*0.8, size: size}
+}
+
+// spill is the chest's lid lifting: a gush of bubbles for a second or so, if
+// bubbles are on, and a few coins tossed out onto the sand.
+func (f *fx) spill(c *tank.Chest, bubbles bool) {
+	f.chest = c
+	if bubbles {
+		f.gush = 1.2
+	}
+	for range 3 + f.r.IntN(4) {
+		f.coins = append(f.coins, coin{x: float64(c.X) + f.r.Float64()*4 - 2, y: float64(c.Y), vx: (f.r.Float64()*2 - 1) * 14,
+			vy: -14 - f.r.Float64()*10, floor: float64(c.Floor + 1 + f.r.IntN(4)), life: 1})
+	}
 }
 
 func (f *fx) update() {
@@ -186,23 +219,27 @@ func (f *fx) update() {
 			f.emit(float64(p[0]), float64(p[1]), 1)
 		}
 	}
-	live := f.bubbles[:0]
-	for _, b := range f.bubbles {
-		switch {
-		case b.pop > 0:
-			b.pop--
-		case b.y <= float64(f.skyH)+1:
-			b.pop = 6 // burst at the surface
-		default:
-			b.vy = max(b.vy-30*dt, -18-float64(b.size)*4) // rising faster as they go, bigger ones faster
-			b.y += b.vy * dt
-			b.phase += dt * 5
-		}
-		if b.pop != 1 {
-			live = append(live, b)
+	if f.gush > 0 {
+		f.gush -= dt
+		if f.r.Float64() < 25*dt {
+			f.gushes = append(f.gushes, f.bubbleAt(float64(f.chest.X)+f.r.Float64()*10-5, float64(f.chest.Y)-1, 1+f.r.IntN(3)))
 		}
 	}
-	f.bubbles = live
+	f.bubbles, f.gushes = f.rise(f.bubbles, dt), f.rise(f.gushes, dt)
+	kept := f.coins[:0]
+	for _, c := range f.coins {
+		if c.y < c.floor { // tumbling down through the water
+			c.vy = min(c.vy+35*dt, 25)
+			c.vx *= 1 - dt
+			c.x += c.vx * dt
+			c.y = min(c.floor, c.y+c.vy*dt)
+			c.spin += dt * 10
+		} else if c.life -= dt / 5; c.life <= 0 {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	f.coins = kept
 	stirred := f.wakes[:0]
 	for _, w := range f.wakes {
 		w.x += w.vx * dt
@@ -241,6 +278,27 @@ func (f *fx) update() {
 		span := float64(f.w) + w // wrap round with room to slide fully off either side
 		c.x = math.Mod(c.x+w+c.vx*dt+span, span) - w
 	}
+}
+
+// rise floats bubbles up a step, bursting them at the surface.
+func (f *fx) rise(bs []bubble, dt float64) []bubble {
+	live := bs[:0]
+	for _, b := range bs {
+		switch {
+		case b.pop > 0:
+			b.pop--
+		case b.y <= float64(f.skyH)+1:
+			b.pop = 6 // burst at the surface
+		default:
+			b.vy = max(b.vy-30*dt, -18-float64(b.size)*4) // rising faster as they go, bigger ones faster
+			b.y += b.vy * dt
+			b.phase += dt * 5
+		}
+		if b.pop != 1 {
+			live = append(live, b)
+		}
+	}
+	return live
 }
 
 // drawSky draws the clouds.
@@ -292,7 +350,11 @@ func (f *fx) drawWater(screen *ebiten.Image) {
 		}
 		screen.DrawImage(img, &op)
 	}
-	for _, b := range f.bubbles {
+	f.drawBubbles(screen, f.bubbles)
+}
+
+func (f *fx) drawBubbles(screen *ebiten.Image, bs []bubble) {
+	for _, b := range bs {
 		img := f.bubble[b.size-1]
 		if b.pop > 0 {
 			img = f.bubble[3]
@@ -301,6 +363,21 @@ func (f *fx) drawWater(screen *ebiten.Image) {
 		op.GeoM.Translate(math.Floor(b.x+b.amp*math.Sin(b.phase)), math.Floor(b.y))
 		screen.DrawImage(img, &op)
 	}
+}
+
+// drawChest draws what the treasure chest lets out, just in front of it.
+func (f *fx) drawChest(screen *ebiten.Image) {
+	for _, c := range f.coins {
+		img := f.coin[0]
+		if c.y < c.floor && int(c.spin)%2 == 1 {
+			img = f.coin[1]
+		}
+		var op ebiten.DrawImageOptions
+		op.GeoM.Translate(math.Floor(c.x), math.Floor(c.y))
+		op.ColorScale.ScaleAlpha(float32(min(1, 2*c.life)))
+		screen.DrawImage(img, &op)
+	}
+	f.drawBubbles(screen, f.gushes)
 }
 
 // surfaceRows is how tall the waterline band is: the crest moves up to 4 rows either way.
@@ -319,8 +396,8 @@ func crest(wx, t float64) int {
 // drawSurface redraws the waterline band for time t (already scaled by the
 // Speed setting): sky above the crest, a bright crest, water below.
 func (f *fx) drawSurface(screen *ebiten.Image, t float64) {
-	if f.skyH == 0 {
-		return // far below the surface
+	if f.skyH == 0 || f.frozen {
+		return // far below the surface, or under the ice
 	}
 	top := f.skyH - surfaceRows/2
 	for x := range f.w {

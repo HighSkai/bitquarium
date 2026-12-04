@@ -18,8 +18,8 @@ func TestSameSeedSameFish(t *testing.T) {
 }
 
 func TestFishStayInTheTank(t *testing.T) {
-	for seed := range uint64(30) {
-		w := New(seed, []string{"fresh", "reef", "twilight", "deep"}[seed%4], 480, 1, []int{5, 10, 20}[seed%3], 1.5, 200)
+	for seed := range uint64(32) {
+		w := New(seed, []string{"fresh", "blackwater", "reef", "kelp", "wreck", "ice", "twilight", "deep"}[seed%8], 480, 1, []int{5, 10, 20}[seed%3], 1.5, 200)
 		if len(w.Fish) == 0 {
 			t.Fatalf("seed %d: no fish", seed)
 		}

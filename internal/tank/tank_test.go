@@ -20,7 +20,7 @@ var paneSizes = []Pane{{W: 480, H: 270, World: 1404}, {W: 412, H: 258, X: 480, W
 func TestArtLint(t *testing.T) {
 	for seed := range uint64(150) {
 		for _, p := range paneSizes {
-			tk := Build(seed, Themes[seed%4], p, []float64{0.5, 1, 1.6}[seed%3])
+			tk := Build(seed, Themes[seed%uint64(len(Themes))], p, []float64{0.5, 1, 1.6}[seed%3])
 			for _, it := range tk.Items {
 				name := func() string { return it.Kind }
 				if it.Clipped {
@@ -129,4 +129,29 @@ func theme() string {
 		return t
 	}
 	return "fresh"
+}
+
+func TestChestIsRareAndNeverDeep(t *testing.T) {
+	count := map[string]int{}
+	for seed := range uint64(2000) {
+		for _, th := range []string{"fresh", "wreck", "deep"} {
+			if x, ok := ChestX(seed, 1404, th); ok {
+				count[th]++
+				if x < 0 || x >= 1404 {
+					t.Fatalf("seed %d: chest at %d, outside the world", seed, x)
+				}
+			}
+		}
+	}
+	if count["deep"] != 0 || count["fresh"] < 300 || count["fresh"] > 500 || count["wreck"] < 900 || count["wreck"] > 1100 {
+		t.Fatalf("chests in 2000 tanks: %v; want about 400 fresh, 1000 wrecks, no deep", count)
+	}
+	for seed := range uint64(2000) {
+		if _, ok := ChestX(seed, 480, "reef"); ok {
+			if tk := Build(seed, "reef", Pane{W: 480, H: 270, World: 480}, 1); tk.Chest == nil {
+				t.Fatalf("seed %d: the chest's tank has no chest", seed)
+			}
+			return
+		}
+	}
 }

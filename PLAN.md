@@ -105,7 +105,8 @@ Left-click the icon to open the aquarium. Right-click for the menu:
 Open aquarium
 New tank                         new seed; restarts the panes if they are open
 ───────────────
-Tank             ▸ Random · Freshwater · Reef
+Tank             ▸ Random · Freshwater · Amazon blackwater · Reef · Kelp forest · Shipwreck ·
+                   Under the ice · Twilight zone · Deep sea
 Fish             ▸ Few · Some · Lots
 Plants & coral   ▸ Sparse · Normal · Dense
 Bubbles          ▸ Off · Some · Lots
@@ -184,6 +185,18 @@ are faint in the twilight zone and gone in the deep. Every sprite fades toward t
 `glow` (photophores, lures, jellyfish rims, sea-pen tips) skip the fade, so living light stays bright. Specks sink as marine
 snow, some of them twinkling. Jellyfish swim up in bouts of bell beats, rest and sink, and ride a slow current on each screen; a field of vents (one or two tall chimneys among short
 ones, their feet in rubble) puffs smoke.
+
+### Shallow biotopes
+
+**Amazon blackwater**, **kelp forest**, **shipwreck** and **under the ice** keep the sky (or a roof of ice) and bubbles,
+and each has its own cast. Blackwater has a slight murk (0.22); its drowned trees' roots hang from the waterline. Kelp sways
+from the back of the sand nearly to the surface. The wreck is a hull settled bow-up, broken open at the stern, with corals
+placed on its deck's attach points. The ice roof is part of the background, shaped by world x so it runs across bezels, and
+has no clouds or waterline, and dimmer rays.
+
+The **treasure chest** is drawn corner-on at 45 degrees, closed and open, on one canvas so both frames share a root. Like
+the crab, where it lies comes from the seed alone, so only one screen has it. Its lid lifts for four seconds in every
+twenty, letting out a gush of bubbles (if bubbles are on) and a few coins that tumble onto the sand and fade.
 
 ## Reference species
 
