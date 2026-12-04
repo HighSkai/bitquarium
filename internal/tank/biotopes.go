@@ -136,7 +136,7 @@ func (b *builder) critters(urchin uint8) {
 // midground, with its open frame ready for when the lid lifts.
 func (b *builder) chest(x int) {
 	const z = 0.72
-	frames := art.Chest(b.r, b.waterH*0.0112, b.sandMat)
+	frames := art.Chest(b.r, b.waterH*0.0135, b.sandMat)
 	n := len(b.Items)
 	it := b.plant("chest", frames[0], x, z)
 	if len(b.Items) == n {

@@ -198,7 +198,7 @@ background, shaped by world x so it runs across bezels, and has no clouds or wat
 Murky and dark water (blackwater, twilight, deep) and the ice get a light wash of color over everything below the surface,
 fish included, so they swim in the water rather than in front of it: the water's own color, or a pale icy one.
 
-The **treasure chest** is drawn corner-on at 45 degrees, closed and open, cropped to one box so both frames share a root.
+The **treasure chest** is a little 3D box turned 30–45 degrees, seen a little from above like the bed, tipped and sunk, with sand drifted unevenly along its foot; it is drawn closed and open, cropped to one box so both frames share a root.
 It has settled crooked, one end sunk, with sand drifted up against it in the substrate's own material, moss, green brass
 and barnacles. Like
 the crab, where it lies comes from the seed alone, so only one screen has it. Its lid lifts for four seconds in every
