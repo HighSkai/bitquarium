@@ -57,6 +57,7 @@ type game struct {
 	tank     *tank.Tank
 	bg       *ebiten.Image // sky, water and sand
 	items    []scenery     // plants, rocks and corals, back to front
+	emerged  []scenery     // the parts of them that rise out of the water, drawn over the waterline
 	world    *sim.World
 	fish     [][]sprite // per group: the genome's frames
 	fx       *fx
@@ -273,7 +274,7 @@ func (g *game) place() {
 	sand := g.tank.Items[0]
 	draw.Draw(bg, sand.Img.Rect.Add(image.Pt(sand.X, sand.Y)), sand.Img, image.Point{}, draw.Over)
 	g.bg = ebiten.NewImageFromImage(bg)
-	g.items = g.items[:0]
+	g.items, g.emerged = g.items[:0], g.emerged[:0]
 	for i, it := range g.tank.Items[1:] {
 		s := scenery{x: float64(it.X), y: float64(it.Y), z: it.Z, poseX: float64(it.PoseX),
 			wx: float64(g.pane.x + it.RootX), phase: float64(i) * 2.39996} // the golden angle spreads phases evenly
@@ -287,6 +288,9 @@ func (g *game) place() {
 			s.poses = append(s.poses, ebiten.NewImageFromImage(p))
 		}
 		g.items = append(g.items, s)
+		if it.Emerges && it.Y < g.tank.SkyH+surfaceRows/2+1 {
+			g.emerged = append(g.emerged, g.aboveWater(it))
+		}
 	}
 	g.fx = newFX(g.o.Seed, g.tank, g.s.Bubbles, g.s.SpeedFactor())
 	g.jellies = nil
@@ -313,6 +317,26 @@ func (g *game) place() {
 	}
 	g.ready = true
 	debug.FreeOSMemory() // the pixels are on the GPU now; hand the build-time memory back
+}
+
+// aboveWater is the part of an item that rises out of the water, down to the
+// bottom of the waterline band, to draw over the waterline so the band doesn't
+// cut it in two. Its rows under the surface get the water's tint, as the rest
+// of it does.
+func (g *game) aboveWater(it tank.Item) scenery {
+	rows := min(g.tank.SkyH+surfaceRows/2+1-it.Y, it.Img.Rect.Dy())
+	strip := image.NewRGBA(image.Rect(0, 0, it.Img.Rect.Dx(), rows))
+	tc, ta := tint(g.theme)
+	for y := range rows {
+		for x := range strip.Rect.Dx() {
+			c := it.Img.RGBAAt(x, y)
+			if c.A == 255 && it.Y+y >= g.tank.SkyH {
+				c = blend(c, tc, ta)
+			}
+			strip.SetRGBA(x, y, c)
+		}
+	}
+	return scenery{still: ebiten.NewImageFromImage(strip), x: float64(it.X), y: float64(it.Y)}
 }
 
 func (g *game) Draw(screen *ebiten.Image) {
@@ -354,7 +378,11 @@ func (g *game) Draw(screen *ebiten.Image) {
 	if g.crab != nil {
 		g.crab.draw(screen, g.tank)
 	}
+	g.fx.drawTint(screen)
 	g.fx.drawSurface(screen, t)
+	for _, s := range g.emerged {
+		s.draw(screen, t)
+	}
 }
 
 // fishY is the pane row of a fish's middle at column x and depth d: just under

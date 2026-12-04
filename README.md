@@ -33,14 +33,15 @@ choose **More info → Run anyway**.
 ## Tank types
 
 - **Freshwater:** a planted aquascape under the sky: stones or driftwood, a back of grasses and stem plants, a hairgrass carpet.
-- **Amazon blackwater:** a flooded forest in tea-brown water. Sunken branches, drifts of fallen leaves, the drowned trees'
-  roots hanging from the surface, a few swords, and tetras, pencilfish, apistos and wild discus.
+- **Amazon blackwater:** a flooded forest in murky tea-brown water. Trunks of the drowned forest standing up out of the
+  water with roots trailing from their branches, sunken branches, drifts of fallen leaves, a few swords, and tetras,
+  pencilfish, apistos and wild discus.
 - **Reef:** live-rock islands, corals and sea fans on white sand, clownfish at their anemone.
 - **Kelp forest:** cold green water and giant kelp swaying from the sand right up to the surface, boulders, sea stars,
   purple urchins and red algae, with garibaldi, señoritas, sheephead and now and then a giant sea bass.
-- **Shipwreck:** a broken hull across the middle of the tank, coral taking hold on its deck, barrels and an anchor in the
-  sand, with sweepers and sergeant majors schooling round it, a moray in the rubble and maybe a goliath grouper.
-- **Under the ice:** pale light through a roof of sea ice hung with icicles, grey silt, sponges, white anemones and short
+- **Shipwreck:** a planked, copper-bottomed hull across the middle of the tank, holed and barnacled, its stern broken open to
+  the ribs and its snapped mast trailing a torn sail, coral taking hold on its deck, barrels and an anchor in the sand, with sweepers and sergeant majors schooling round it, a moray in the rubble and maybe a goliath grouper.
+- **Under the ice:** pale, faintly milky light through a roof of sea ice hung with icicles, grey silt, sponges, white anemones and short
   kelp, with icefish, arctic char, polar cod and the odd Greenland shark.
 - **Twilight zone:** a few hundred meters down. No sky, dim blue water, basalt and grey silt, black coral, sea pens and glass
   sponges, lanternfish and hatchetfish dotted with glowing photophores, jellyfish drifting by.
@@ -54,8 +55,8 @@ Nineteen freshwater and thirteen reef species, each with its own body shape, fin
 to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
 air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
 oscar, clown loach, silver arowana or pleco, or on a reef an emperor angelfish, Moorish idol, lionfish or porcupine puffer. And
-about one in four has a little orange crab scuttling along the sand. Rarer still, a treasure chest lies half-buried
-somewhere: about one tank in five (one wreck in two), never in the dark. Every so often its lid lifts in a gush of bubbles
+about one in four has a little orange crab scuttling along the sand. Rarer still, a mossy old treasure chest lies sunk
+crooked in the sand somewhere: about one tank in five (one wreck in two), never in the dark. Every so often its lid lifts in a gush of bubbles
 and tosses a few coins onto the sand.
 
 <img src="docs/fish.png" alt="Every species in three looks, facing both ways and turning" width="60%">

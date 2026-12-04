@@ -31,6 +31,7 @@ type Item struct {
 	OnSand       bool        // planted in the sand rather than on rock
 	Clipped      bool        // its generator drew past its canvas (an art bug)
 	Open         *image.RGBA // the treasure chest with its lid up; nil for everything else
+	Emerges      bool        // it rises up out of the water, so it shows over the waterline
 }
 
 type Tank struct {
@@ -164,13 +165,14 @@ func Build(seed uint64, theme string, p Pane, density float64) *Tank {
 
 type builder struct {
 	*Tank
-	r      *rand.Rand
-	fog    color.RGBA
-	waterH float64 // the height of open water, which sizes everything
-	focal  int     // the focal point, at a third of the screen
-	lean   float64 // the way every stone leans
-	murk   float64 // how much even the nearest things fade into the water
-	attach []anchor
+	r       *rand.Rand
+	fog     color.RGBA
+	waterH  float64 // the height of open water, which sizes everything
+	focal   int     // the focal point, at a third of the screen
+	lean    float64 // the way every stone leans
+	murk    float64 // how much even the nearest things fade into the water
+	attach  []anchor
+	sandMat uint8 // what the substrate is made of
 }
 
 // anchor is a ledge on rock or a fork in wood where a plant or coral can grow.
@@ -623,6 +625,7 @@ func (b *builder) vents(cx int, scale float64, rubble uint8) {
 
 // sand lays the substrate band; it is always the first item.
 func (b *builder) sand(mat uint8, pebbles []uint8) {
+	b.sandMat = mat
 	sub := art.Substrate(b.r, b.W, b.SandTop, mat, pebbles)
 	b.Items = append(b.Items, Item{Img: sub.Image(b.fog, b.murk*0.6), X: 0, Y: b.H - sub.C.H, Z: -1, Kind: "sand", RootY: b.H})
 }

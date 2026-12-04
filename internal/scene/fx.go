@@ -36,6 +36,8 @@ type fx struct {
 	coins      []coin
 	coin       [2]*ebiten.Image // face on and edge on, flickering as it tumbles
 	frozen     bool             // under the ice: no sky, no waterline
+	tint       *ebiten.Image    // the water's murk, washed over everything below the surface
+	tintA      float32
 	motes      []mote
 	wakes      []wake
 	smoke      []wake   // puffs rising from a deep-sea vent
@@ -164,6 +166,10 @@ func newFX(seed uint64, t *tank.Tank, bubbles string, speed float64) *fx {
 		f.rays = append(f.rays, ray{ebiten.NewImageFromImage(img), r.Float64() * float64(t.W), r.Float64() * 6, 0.05 + 0.1*r.Float64()})
 	}
 
+	if tc, ta := tint(t.Theme); ta > 0 {
+		f.tint, f.tintA = pixels(1, "h", tc, tc, tc), float32(ta)
+		lo = blend(lo, tc, ta) // the waterline band is the same murky water
+	}
 	f.hi, f.lo = hi, lo
 	f.surface = ebiten.NewImage(t.W, surfaceRows)
 	f.surfacePix = make([]byte, 4*t.W*surfaceRows)
@@ -175,6 +181,41 @@ func sign(r *rand.Rand) int {
 		return -1
 	}
 	return 1
+}
+
+// tint is a wash of color over everything below the surface, and how strong:
+// murky and dark water in their own color, so the fish swim in it rather
+// than in front of it, and a pale, icy one under the ice. Clear water has none.
+func tint(theme string) (color.RGBA, float64) {
+	switch theme {
+	case "blackwater":
+		return palette.Mat(palette.ID("blackwater"))[palette.Base], 0.2
+	case "twilight":
+		return palette.Mat(palette.ID("twilight water"))[palette.Base], 0.12
+	case "deep":
+		return palette.Mat(palette.ID("abyss water"))[palette.Base], 0.1
+	case "ice":
+		return palette.Mat(palette.ID("ice"))[palette.Light], 0.14
+	}
+	return color.RGBA{}, 0
+}
+
+// blend moves a toward b by t.
+func blend(a, b color.RGBA, t float64) color.RGBA {
+	l := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*t + 0.5) }
+	return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), a.A}
+}
+
+// drawTint washes everything under the surface with the water's murk.
+func (f *fx) drawTint(screen *ebiten.Image) {
+	if f.tint == nil {
+		return
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Scale(float64(f.w), float64(f.h-f.skyH))
+	op.GeoM.Translate(0, float64(f.skyH))
+	op.ColorScale.ScaleAlpha(f.tintA)
+	screen.DrawImage(f.tint, &op)
 }
 
 // pixels makes a tiny n×n sprite from a pattern: h highlight, g glint, l light, . clear.

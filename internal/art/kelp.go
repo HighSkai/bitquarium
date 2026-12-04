@@ -49,25 +49,52 @@ func SeaStar(r *rand.Rand, rad float64, mat uint8) Sprite {
 	return finish(c, cx, float64(c.H)-2, nil, true)
 }
 
-// HangingRoots are the roots of a flooded forest's trees reaching down
-// through the water from above, h long. The root is at the top.
-func HangingRoots(r *rand.Rand, h float64, mat uint8) Sprite {
-	c := canvas.New(int(h*1.6)+16, int(h*1.6)+12) // roomy: branches can reach past the strand they leave
-	rx, ry := float64(c.W)/2, 3.0
-	var strand func(x, y, a, length, rad float64, depth int)
-	strand = func(x, y, a, length, rad float64, depth int) {
-		pts := leaf(c, x, y, a, length, between(r, -0.4, 0.4), func(t float64) float64 { return rad * (1 - 0.6*t) }, mat, int8(depth))
-		if depth == 0 {
-			return
-		}
-		for range 1 + r.IntN(2) {
-			p := pts[len(pts)/2+r.IntN(len(pts)/2)]
-			strand(p.X, p.Y, math.Pi+sign(r)*between(r, 0.15, 0.5), length*between(r, 0.3, 0.55), rad*0.6, depth-1)
+// FloodedTree is the trunk of a rainforest tree standing in floodwater, h
+// tall from the sand to up out of the water: buttress roots flaring into the
+// sand, a few drowned branches, and thin roots trailing down from them.
+func FloodedTree(r *rand.Rand, h float64, mat uint8) Sprite {
+	lean, wave, phase := between(r, -0.06, 0.06), between(r, 3, 7), between(r, 0, 2*math.Pi)
+	rad := max(4, h*between(r, 0.03, 0.04))
+	c := canvas.New(int(h)+16, int(h+2*rad)+24)
+	rx, ry := float64(c.W)/2, float64(c.H)-4-2*rad
+	at := func(t float64) (float64, float64) { // the trunk's middle t of the way up
+		return rx + lean*h*t + wave*math.Sin(t*math.Pi*1.3+phase), ry - (h+4)*t
+	}
+	var trunk []canvas.P
+	for t := 0.0; t <= 1; t += 0.04 {
+		x, y := at(t)
+		swell := 0.35 * math.Max(0, 1-t/0.12) // flaring out toward its foot
+		trunk = append(trunk, canvas.P{X: x, Y: y, R: rad * (1 - 0.25*t + swell)})
+	}
+	canvas.Tube(c, trunk, mat, 0)
+	for range 3 + r.IntN(3) { // buttress roots
+		side := sign(r)
+		x, y := at(between(r, 0.04, 0.1))
+		out := between(r, rad*2, h*0.12)
+		canvas.Tube(c, canvas.Spline([]canvas.P{{X: x, Y: y, R: rad * 0.5}, {X: x + side*out*0.5, Y: (y+ry)/2 + 1, R: rad * 0.4},
+			{X: x + side*out, Y: ry, R: 0.8}}, 1), mat, int8(r.IntN(2)*2-1))
+	}
+	for range 1 + r.IntN(3) { // drowned branches, with roots trailing down from them
+		side := sign(r)
+		x, y := at(between(r, 0.3, 0.7))
+		branch := leaf(c, x, y, side*between(r, 0.75, 1.2), h*between(r, 0.15, 0.25), -side*between(r, 0.1, 0.45),
+			func(t float64) float64 { return rad * 0.45 * (1 - 0.65*t) }, mat, 1)
+		fork := branch[len(branch)/2+r.IntN(len(branch)/3)] // a smaller limb forking off it
+		leaf(c, fork.X, fork.Y, side*between(r, 0.2, 0.6), h*between(r, 0.06, 0.12), side*between(r, 0, 0.3), line, mat, 1)
+		for i := len(branch)/4 + r.IntN(3); i < len(branch); i += 3 + r.IntN(4) {
+			p := branch[i]
+			long := between(r, 0, 1)
+			leaf(c, p.X, p.Y, math.Pi+between(r, -0.1, 0.1), h*(0.03+0.17*long*long), between(r, -0.3, 0.3), line, mat, 2)
 		}
 	}
-	for range 2 + r.IntN(3) {
-		strand(rx+between(r, -h*0.12, h*0.12), ry, math.Pi+between(r, -0.2, 0.2), h*between(r, 0.55, 0.95), between(r, 1, 1.6), 2)
+	for y := range c.H { // bark: short dark grooves running up the trunk
+		for x := range c.W {
+			if i := y*c.W + x; c.Depth[i] == 0 && c.Slot[i] > palette.Deep && hashXY(x, y/5) < 0.22 {
+				c.Set(x, y, mat, c.Slot[i]-1, 0)
+			}
+		}
 	}
+	c.Erase(func(_, y int) bool { return float64(y) > ry }) // its foot goes on down into the sand
 	return finish(c, rx, ry, nil, true)
 }
 

@@ -91,7 +91,17 @@ func Composite(dst, src *Canvas) {
 // Crop returns the smallest canvas holding every filled pixel, and where its
 // top-left corner was in c.
 func (c *Canvas) Crop() (*Canvas, int, int) {
-	x0, y0, x1, y1 := c.W, c.H, -1, -1
+	x0, y0, x1, y1 := c.Bounds()
+	if x1 < 0 {
+		return New(0, 0), 0, 0
+	}
+	return c.Sub(x0, y0, x1, y1), x0, y0
+}
+
+// Bounds is the smallest rectangle holding everything drawn, corners
+// inclusive; x1 is -1 if nothing is.
+func (c *Canvas) Bounds() (x0, y0, x1, y1 int) {
+	x0, y0, x1, y1 = c.W, c.H, -1, -1
 	for y := 0; y < c.H; y++ {
 		for x := 0; x < c.W; x++ {
 			if c.Filled(x, y) {
@@ -99,9 +109,11 @@ func (c *Canvas) Crop() (*Canvas, int, int) {
 			}
 		}
 	}
-	if x1 < 0 {
-		return New(0, 0), 0, 0
-	}
+	return
+}
+
+// Sub copies out the rectangle from x0, y0 to x1, y1, corners inclusive.
+func (c *Canvas) Sub(x0, y0, x1, y1 int) *Canvas {
 	out := New(x1-x0+1, y1-y0+1)
 	for y := y0; y <= y1; y++ {
 		src, dst := y*c.W+x0, (y-y0)*out.W
@@ -111,7 +123,7 @@ func (c *Canvas) Crop() (*Canvas, int, int) {
 		copy(out.Depth[dst:dst+out.W], c.Depth[src:])
 	}
 	out.Clipped = c.Clipped
-	return out, x0, y0
+	return out
 }
 
 // Template is a hand-drawn sprite of ramp slots. Mid repeats, so a sprite

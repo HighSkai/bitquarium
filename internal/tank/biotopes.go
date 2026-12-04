@@ -10,8 +10,8 @@ import (
 )
 
 // blackwater is a flooded Amazon forest: tea-brown water, a few swords, big
-// sunken branches, drifts of fallen leaves, and the drowned trees' roots
-// hanging down from the surface.
+// sunken branches, drifts of fallen leaves, and the trunks of the drowned
+// forest standing up out of the water, roots trailing from their branches.
 func (b *builder) blackwater(density float64) {
 	r, W, h := b.r, b.W, b.waterH
 	stones := []uint8{palette.ID("stone"), palette.ID("ochre")}
@@ -21,8 +21,13 @@ func (b *builder) blackwater(density float64) {
 	wood := palette.ID("driftwood")
 	b.plant("wood", art.Wood(r, h*between(r, 0.55, 0.7), wood), b.focal, 0.4)
 	b.plant("wood", art.Wood(r, h*between(r, 0.3, 0.42), wood), other, 0.46)
-	for range 3 + r.IntN(3) + int(density) {
-		b.place("roots", art.HangingRoots(r, h*between(r, 0.25, 0.5), wood), r.IntN(W), b.SkyH, between(r, 0.05, 0.5))
+	for range 1 + r.IntN(2) {
+		x, z := r.IntN(W), between(r, 0.2, 0.32)
+		n := len(b.Items)
+		b.plant("tree", art.FloodedTree(r, float64(b.Ground(x, z))+4, wood), x, z)
+		if len(b.Items) > n {
+			b.Items[n].Emerges = true
+		}
 	}
 	b.specimens("sword", 2, other+sign(r)*int(h*0.4), h*0.3, 0.5, h*0.32)
 	for range 8 + r.IntN(5) {
@@ -131,7 +136,7 @@ func (b *builder) critters(urchin uint8) {
 // midground, with its open frame ready for when the lid lifts.
 func (b *builder) chest(x int) {
 	const z = 0.72
-	frames := art.Chest(b.r, b.waterH*0.0075)
+	frames := art.Chest(b.r, b.waterH*0.0112, b.sandMat)
 	n := len(b.Items)
 	it := b.plant("chest", frames[0], x, z)
 	if len(b.Items) == n {

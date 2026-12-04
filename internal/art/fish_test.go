@@ -8,6 +8,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"testing"
+
+	"github.com/HighSkai/bitquarium/internal/palette"
 )
 
 func TestFishFramesStayCentered(t *testing.T) {
@@ -112,7 +114,7 @@ func TestCastsCanStockATank(t *testing.T) {
 func TestChestFramesMatch(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 5))
 	for range 20 {
-		f := Chest(r, between(r, 1, 1.4))
+		f := Chest(r, between(r, 1.5, 2.6), palette.ID("sand"))
 		if f[0].C.W != f[1].C.W || f[0].C.H != f[1].C.H || f[0].RootX != f[1].RootX || f[0].RootY != f[1].RootY || f[0].C.Clipped || f[1].C.Clipped {
 			t.Fatal("the chest's two frames differ in size or root, or drew past their canvas")
 		}

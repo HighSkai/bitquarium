@@ -189,12 +189,18 @@ ones, their feet in rubble) puffs smoke.
 ### Shallow biotopes
 
 **Amazon blackwater**, **kelp forest**, **shipwreck** and **under the ice** keep the sky (or a roof of ice) and bubbles,
-and each has its own cast. Blackwater has a slight murk (0.22); its drowned trees' roots hang from the waterline. Kelp sways
-from the back of the sand nearly to the surface. The wreck is a hull settled bow-up, broken open at the stern, with corals
-placed on its deck's attach points. The ice roof is part of the background, shaped by world x so it runs across bezels, and
-has no clouds or waterline, and dimmer rays.
+and each has its own cast. Blackwater has a slight murk (0.22); trunks of the drowned forest stand up out of it, and items
+that rise out of the water (`Emerges`) have their top strip drawn again over the waterline band so it doesn't cut them in
+two. Kelp sways from the back of the sand nearly to the surface. The wreck is a planked hull settled bow-up, its stern
+collapsed to jagged plank ends over the ribs, with corals placed on its deck's attach points. The ice roof is part of the
+background, shaped by world x so it runs across bezels, and has no clouds or waterline, and dimmer rays.
 
-The **treasure chest** is drawn corner-on at 45 degrees, closed and open, on one canvas so both frames share a root. Like
+Murky and dark water (blackwater, twilight, deep) and the ice get a light wash of color over everything below the surface,
+fish included, so they swim in the water rather than in front of it: the water's own color, or a pale icy one.
+
+The **treasure chest** is drawn corner-on at 45 degrees, closed and open, cropped to one box so both frames share a root.
+It has settled crooked, one end sunk, with sand drifted up against it in the substrate's own material, moss, green brass
+and barnacles. Like
 the crab, where it lies comes from the seed alone, so only one screen has it. Its lid lifts for four seconds in every
 twenty, letting out a gush of bubbles (if bubbles are on) and a few coins that tumble onto the sand and fade.
 
