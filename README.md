@@ -64,14 +64,17 @@ choose **More info → Run anyway**.
 - **Under the ice:** pale, faintly milky light through a roof of sea ice hung with icicles, grey silt, sponges, white anemones and short
   kelp, with icefish, arctic char, polar cod and the odd Greenland shark.
 - **Twilight zone:** a few hundred meters down. No sky, dim blue water, basalt and grey silt, black coral, sea pens and glass
-  sponges, lanternfish and hatchetfish dotted with glowing photophores, jellyfish drifting by.
+  sponges, lanternfish and hatchetfish dotted with glowing photophores, a blobfish sagging just above the silt, and jellyfish
+  pulsing by in a glow of their own light.
 - **Deep sea:** where no sunlight reaches. Near-black water you can't see far through, a range of hydrothermal vents puffing smoke
-  with tube worms at their feet, glowing sea pens and jellies, anglerfish, viperfish and dragonfish carrying their own lights,
-  and marine snow falling through it all.
+  with tube worms at their feet, glowing sea pens, anglerfish, viperfish and dragonfish carrying their own lights, a glum
+  blobfish hovering over the bottom, and marine snow falling through it all. Jellyfish drift through both deep tanks:
+  see-through bells with glowing canals and a rim of lights, frilled arms and long tentacles tipped with light, a soft
+  halo around them that flares each time the bell squeezes.
 
 ## The cast
 
-Seventy-nine species across the eight tanks, each with its own body shape, fins, pattern and behavior. Most fish keep
+Eighty species across the eight tanks, each with its own body shape, fins, pattern and behavior. Most fish keep
 to themselves; a school of tetras, danios or chromis turns up in some tanks. Corydoras forage on the sand and dash up for
 air, otos graze the glass, and clownfish stay by their anemone. About one tank in three also gets a rare big fish: a discus,
 oscar, clown loach, silver arowana or pleco; a black ghost knifefish in blackwater; an emperor angelfish, Moorish idol,

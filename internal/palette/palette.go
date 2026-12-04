@@ -69,6 +69,7 @@ var mats = []Material{
 	{"magenta", Shifted("#D02F8E")},
 	{"hot pink", Shifted("#E8368F")},
 	{"coral", Shifted("#F2765F")},
+	{"blob pink", Shifted("#D9A0A2")},
 	{"red", Shifted("#D12F2F")},
 	{"purple", Shifted("#9C3FB5")},
 	{"orange", Shifted("#EF8A24")},
@@ -137,6 +138,8 @@ var mats = []Material{
 	{"basalt", Shifted("#4A4A56")},
 	{"glow cyan", R("#FFFFFF", "#C8FFFF", "#7AF2FF", "#36CDE6", "#1A8FB0", "#0E5070")},
 	{"glow green", R("#FFFFFF", "#D8FFC8", "#9CF27A", "#5ED03A", "#2E9A1E", "#175A10")},
+	{"glow pink", R("#FFFFFF", "#FFD8EE", "#FFA0D2", "#F066B2", "#B83486", "#6E1A50")},
+	{"glow violet", R("#FFFFFF", "#E8DAFF", "#C4A2FF", "#9C70F2", "#6A40C2", "#3A2078")},
 
 	// kelp forests, flooded forests, wrecks and the ice
 	{"kelp", Shifted("#8C7A2C")},

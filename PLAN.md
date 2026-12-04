@@ -192,6 +192,14 @@ are faint in the twilight zone and gone in the deep. Every sprite fades toward t
 snow, some of them twinkling. Jellyfish swim up in bouts of bell beats, rest and sink, and ride a slow current on each screen; a field of vents (one or two tall chimneys among short
 ones, their feet in rubble) puffs smoke.
 
+**Jellyfish** (`art.Jelly`) are a glassy bell (more opaque at its edge, with a shine on the crown and the hollow underneath
+showing through), glowing canals and sometimes one glowing gonad cluster inside it (never two, which read as eyes), a
+scalloped rim that is a band of `glow` light, three or four twisting frilled oral arms, and five to seven fine tentacles that
+lag as the bell squeezes, ripple toward their tips and end in a point of light. A beat is eight frames (four squeezing in
+0.45 s, four opening), resting is six; each jelly also has a dithered halo drawn with `BlendLighter`, so it adds light to the
+water, brightest as the bell squeezes. **Blobfish** live in both deep casts: pink, soft and tadpole-shaped, with a big nose
+sagging past the chin over a downturned mouth (`Face: "blob"`), hovering near home just above the bottom.
+
 ### Shallow biotopes
 
 **Amazon blackwater**, **kelp forest**, **shipwreck** and **under the ice** keep the sky (or a roof of ice) and bubbles,

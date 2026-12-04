@@ -41,6 +41,7 @@ type Species struct {
 	Star   bool       // can be the tank's centerpiece
 	Lure   string     // a glowing lure on a stalk: head or chin
 	Teeth  bool       // fangs show at the mouth
+	Face   string     // blob: a soft nose sagging over a glum frown
 }
 
 // Freshwater is the freshwater cast, from the fish table in PLAN.md.
@@ -242,6 +243,7 @@ var Twilight = []*Species{
 		Body: []string{"stone"}, Accent: []string{"glow green"}, Pattern: "head",
 		Tail: "fan", TailLen: 0.3, Dorsal: "small", Anal: "small",
 		Zone: [2]float64{0.3, 0.7}, Speed: 4, Group: [2]int{1, 1}, Star: true},
+	find(Deep, "blobfish"),
 
 	// rare and big
 	{Name: "oarfish", Len: [2]float64{50, 58}, Height: 0.08, Top: 0.5, Peak: 0.2, Ped: 0.6,
@@ -269,6 +271,11 @@ var Deep = []*Species{
 		Body: []string{"stone", "pumice"}, Pattern: "",
 		Tail: "fan", TailLen: 0.05, Dorsal: "tall", Anal: "long",
 		Zone: [2]float64{0.95, 1}, Speed: 4, Group: [2]int{1, 2}, Bottom: true},
+	// The blobfish hovers just off the bottom, barely moving, letting food come to it.
+	{Name: "blobfish", Len: [2]float64{15, 18}, Height: 0.72, Top: 0.55, Peak: 0.28, Ped: 0.12,
+		Body: []string{"blob pink"}, Pattern: "blob", Face: "blob",
+		Tail: "fan", TailLen: 0.28, Dorsal: "", Anal: "",
+		Zone: [2]float64{0.86, 0.97}, Speed: 2, Group: [2]int{1, 1}, Home: 45},
 	{Name: "deep bristlemouth", Len: [2]float64{7, 8}, Height: 0.2, Top: 0.5, Peak: 0.3, Ped: 0.35,
 		Body: []string{"lava"}, Accent: []string{"glow cyan"}, Pattern: "photophores",
 		Tail: "fork", TailLen: 0.35, Dorsal: "small", Anal: "small",
@@ -716,8 +723,39 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 		}
 	}
 
+	if g.Face == "blob" { // a big soft nose sagging past the chin, over a wide glum mouth
+		nx, ny, ax, ay := L*0.92, H*0.22, H*0.27+0.8, H*0.3+0.8
+		for py := int(oy + ny - ay - 1); py <= int(oy+ny+ay+1); py++ {
+			for px := int(X(nx) - ax - 1); px <= int(X(nx)+ax+1); px++ {
+				dx, dy := (float64(px)+0.5-X(nx))/ax*dir, (float64(py)+0.5-oy-ny)/ay
+				d := dx*dx + dy*dy
+				if d > 1 {
+					continue
+				}
+				slot := palette.Base
+				switch {
+				case dx > -0.1 && dx < 0.4 && dy > -0.75 && dy < -0.4:
+					slot = palette.Highlight // a wet shine
+				case dy < -0.2 && dx > -0.5:
+					slot = palette.Light
+				case dy > 0.55 || d > 0.75 && dx < 0:
+					slot = palette.Shade
+				}
+				c.Set(px, py, g.Body, slot, 3)
+			}
+		}
+		for x := L * 0.58; x <= nx-ax*0.6; x += 0.5 { // the mouth, its corner turned down
+			u := (nx - ax*0.6 - x) / (nx - ax*0.6 - L*0.58)
+			y := min(ny+ay*0.45+u*u*2.4, bot(1-x/L)-2)
+			c.Set(int(X(x)), int(oy+y), g.Body, palette.Outline, 4)
+		}
+	}
+
 	// eye: dark, with a glint on bigger fish
 	ex, ey := int(X(L*0.86)), int(oy-top(0.14)*0.3)
+	if g.Face == "blob" {
+		ex, ey = int(X(L*0.74)), int(oy-top(0.22)*0.45)
+	}
 	c.Set(ex, ey, g.Body, palette.Outline, 4)
 	if g.L >= 13 && squash == 1 {
 		c.Set(ex-1, ey, g.Body, palette.Outline, 4)
@@ -816,6 +854,15 @@ func (g Genome) pattern(t, v, x, y float64, slot uint8) (uint8, uint8) {
 	case "glowbelly":
 		if v > 0.35 && t > 0.1 {
 			return g.Accent, palette.Base
+		}
+	case "blob": // soft, jelly-like skin, glossy on top, blotched paler and darker
+		switch n := valueNoise2(11, x/2.5, y/2.5); {
+		case v < -0.3 && v > -0.6 && t > 0.2 && t < 0.4:
+			return g.Body, palette.Highlight
+		case n > 0.3 && v > -0.6:
+			return g.Body, palette.Light
+		case n < -0.45:
+			return g.Body, palette.Shade
 		}
 	case "glowtail":
 		if t > 0.88 {
