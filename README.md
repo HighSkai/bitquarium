@@ -47,8 +47,8 @@ choose **More info → Run anyway**.
 <td><img src="docs/ice.png" alt="Under the ice: pale light through a roof of ice hung with icicles, grey silt, sponges, white anemones and short kelp, with icefish and a treasure chest"><br><b>Under the ice</b></td>
 </tr>
 <tr>
-<td><img src="docs/twilight.png" alt="Twilight zone: dim blue water over basalt, black coral, sea pens and glass sponges, with lanternfish and jellyfish"><br><b>Twilight zone</b></td>
-<td><img src="docs/deep.png" alt="Deep sea: near-black water, hydrothermal vents with tube worms at their feet, glowing sea pens and jellyfish"><br><b>Deep sea</b></td>
+<td><img src="docs/twilight.png" alt="Twilight zone: dim blue water over basalt, black coral, sea pens and glass sponges, with lanternfish, a crab, two pink blobfish hovering in front of the rocks and glowing jellyfish"><br><b>Twilight zone</b></td>
+<td><img src="docs/deep.png" alt="Deep sea: near-black water, hydrothermal vents with tube worms at their feet, glowing sea pens, a blobfish on the bottom and three jellyfish glowing cyan, violet and pink"><br><b>Deep sea</b></td>
 </tr>
 </table>
 
