@@ -635,8 +635,8 @@ func (g Genome) draw(dir, beat, squash float64) Sprite {
 			}
 			base = append(base, [2]float64{x, edge})
 			tall := h * H * (g0 + (g1-g0)*u)
-			if squash == 1 { // a faint ripple runs back along the fin with the tail beat, under a pixel at its edge
-				tall += 0.75 * min(1, tall/2) * math.Sin(2*math.Pi*u-beat)
+			if squash == 1 { // the fin's trailing edge stirs faintly with the tail beat, now and then by a pixel
+				tall += 0.35 * min(1, tall/2) * smooth(0.4, 1, u) * math.Sin(math.Pi*u-beat)
 			}
 			tips = append(tips, [2]float64{x - back*g.L*squash*(0.3+0.7*u), edge + side*tall})
 		}

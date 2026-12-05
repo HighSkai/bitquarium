@@ -333,7 +333,7 @@ Each fish has a few simple states. There is no physics engine.
 - **Graze** (otocinclus). Slide slowly along the front glass.
 - **Home** (clownfish, gramma, goby, blenny, wrasse, ram). Stay within a radius of the anemone or their own spot.
 
-A fish turns around with 1–2 squashed turn frames instead of flipping instantly. The tail wags over 4 frames, and a faint ripple runs back along the dorsal and anal fins with it, under a pixel at their edge, so they never look frozen without drawing the eye.
+A fish turns around with 1–2 squashed turn frames instead of flipping instantly. The tail wags over 4 frames, and the trailing edges of the dorsal and anal fins stir with it, now and then by a pixel (about five pixels a frame on an average fish), so they never look frozen without drawing the eye.
 The glass at the far left and far right of the whole tank is the only wall. Bezels between monitors are not walls.
 The **Speed** setting scales movement, sway and bubbles.
 
