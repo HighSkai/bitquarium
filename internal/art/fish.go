@@ -483,7 +483,7 @@ func (g Genome) Frames() []Sprite {
 	var out []Sprite
 	for _, dir := range []float64{1, -1} {
 		for f := range 4 {
-			out = append(out, g.draw(dir, math.Sin(float64(f)*math.Pi/2), 1))
+			out = append(out, g.draw(dir, float64(f)*math.Pi/2, 1))
 		}
 	}
 	return append(out, g.draw(1, 0, 0.45), g.draw(-1, 0, 0.45))
@@ -494,9 +494,10 @@ func smooth(a, b, t float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-// draw paints the fish facing dir (+1 right), its tail swung by wag (−1…1),
+// draw paints the fish facing dir (+1 right) at beat radians into a tail beat,
 // and its body foreshortened to squash of its length while it turns.
-func (g Genome) draw(dir, wag, squash float64) Sprite {
+func (g Genome) draw(dir, beat, squash float64) Sprite {
+	wag := math.Sin(beat) // how far the tail is swung, −1…1
 	L, H := g.L*squash, g.H
 	tail := g.L * g.TailLen * (0.4 + 0.6*squash)
 	up, down := H*0.7+2, H*0.9+2
@@ -633,7 +634,11 @@ func (g Genome) draw(dir, wag, squash float64) Sprite {
 				edge = bot(t) - 0.8
 			}
 			base = append(base, [2]float64{x, edge})
-			tips = append(tips, [2]float64{x - back*g.L*squash*(0.3+0.7*u), edge + side*h*H*(g0+(g1-g0)*u)})
+			tall := h * H * (g0 + (g1-g0)*u)
+			if squash == 1 { // a faint ripple runs back along the fin with the tail beat, under a pixel at its edge
+				tall += 0.75 * min(1, tall/2) * math.Sin(2*math.Pi*u-beat)
+			}
+			tips = append(tips, [2]float64{x - back*g.L*squash*(0.3+0.7*u), edge + side*tall})
 		}
 		finShape(base, tips, fin)
 	}
